@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<style id="theme">/*THEME*/</style>
+<style>
+  :root {
+    --ease: cubic-bezier(.2, .8, .2, 1);        /* fast start, soft landing */
+    --spring: cubic-bezier(.34, 1.56, .64, 1);  /* small overshoot */
+    --t-fast: 120ms; --t: 200ms; --t-slow: 320ms;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
+    font: 13px "Segoe UI", system-ui, sans-serif; user-select: none;
+  }
+  /* While the theme changes, colours fade instead of jumping. */
+  .theming, .theming * {
+    transition: background-color var(--t-slow) ease, color var(--t-slow) ease,
+      border-color var(--t-slow) ease, fill var(--t-slow) ease !important;
+  }
+  /* 38px tab strip + 40px toolbar = 78px (CHROME_H in main.rs) */
+  #tabs { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 38px; padding: 6px 6px 0 4px; }
+  #logo { flex: none; width: 34px; height: 32px; display: grid; place-items: center; }
+  #logo svg { width: 20px; height: 20px; transition: transform var(--t-slow) var(--spring); }
+  #logo:hover svg { transform: scale(1.12) rotate(-6deg); }
+  .ic { display: block; flex: none; }
+  .tab {
+    position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 210px; min-width: 56px;
+    height: 32px; padding: 0 6px 0 10px; border-radius: 8px 8px 0 0; overflow: hidden;
+    background: var(--tab); cursor: default;
+    transition: background-color var(--t) var(--ease), flex-basis var(--t-slow) var(--ease),
+      min-width var(--t-slow) var(--ease), padding var(--t-slow) var(--ease);
+  }
+  .tab.pinned { flex: 0 0 auto; min-width: 0; padding: 0 10px; }
+  .tab.pinned .title, .tab.pinned .close { display: none; }
+  .tab:hover { background: var(--tab-hover); }
+  .tab.active { background: var(--tab-active); }
+  .tab.private { box-shadow: inset 0 -2px 0 #a78bfa; }
+  .tab.private .icons { color: #a78bfa; }
+  .tab:active:not(:has(.close:active)) { background: color-mix(in srgb, var(--tab-hover) 70%, var(--tab-active)); }
+  .tab .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color var(--t) ease; }
+  .tab.discarded .title { color: var(--muted); }
+  .tab .icons { display: flex; gap: 3px; color: var(--muted); }
+  .tab [data-mute] { border-radius: 4px; padding: 1px; margin: -1px; cursor: pointer; transition: background-color var(--t-fast) ease, color var(--t-fast) ease; }
+  .tab [data-mute]:hover { background: var(--hover); color: var(--fg); }
+  .tab .icons:empty { display: none; }
+  .tab .icons .ic { animation: pop var(--t-slow) var(--spring); }
+  .tab.leaving { pointer-events: none; }
+  /* The active tab's accent line slides from tab to tab. */
+  #ind {
+    position: absolute; left: 0; top: 6px; height: 2px; width: 0; border-radius: 2px;
+    background: var(--accent); pointer-events: none; opacity: 0;
+    transition: transform var(--t-slow) var(--ease), width var(--t-slow) var(--ease), opacity var(--t) ease;
+  }
+  .dot {
+    flex: none; width: 7px; height: 7px; border-radius: 50%;
+    transition: background-color var(--t) ease, box-shadow var(--t) ease, transform var(--t) var(--spring);
+  }
+  .active .dot { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 22%, transparent); }
+  .hidden .dot { background: var(--accent); }
+  .suspended .dot { background: var(--sleep); transform: scale(.85); }
+  .discarded .dot { border: 1px solid var(--muted); transform: scale(.85); }
+  /* Loading: the dot becomes a small spinning ring. */
+  .tab.loading .dot {
+    width: 11px; height: 11px; margin: 0 -2px; background: none !important; box-shadow: none !important;
+    border: 1.6px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent);
+    animation: spin .7s linear infinite;
+  }
+  .close, #new, #bar button {
+    border: 0; background: none; color: var(--muted); border-radius: 6px; cursor: pointer;
+    font: inherit; display: grid; place-items: center;
+    transition: background-color var(--t-fast) ease, color var(--t-fast) ease, transform var(--t) var(--spring), opacity var(--t) ease;
+  }
+  .close { width: 20px; height: 20px; opacity: 0; transform: scale(.8); }
+  .tab:hover .close, .tab.active .close { opacity: 1; transform: none; }
+  .close:hover, #new:hover, #bar button:hover { background: var(--hover); color: var(--fg); }
+  .close:active, #new:active, #bar button:active { transform: scale(.86); transition-duration: 60ms; }
+  #new { width: 30px; height: 30px; margin-bottom: 1px; }
+  #new:hover .ic { transform: rotate(90deg); }
+  #new .ic { transition: transform var(--t-slow) var(--spring); }
+  #bar {
+    position: relative; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px;
+    background: var(--tab-active); border-bottom: 1px solid var(--line);
+  }
+  #bar button { width: 30px; height: 30px; }
+  #bar button:disabled { opacity: .35; pointer-events: none; }
+  #bar button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--fg); }
+  #url {
+    flex: 1; height: 30px; margin: 0 6px; padding: 0 14px; border-radius: 15px;
+    border: 1px solid var(--line); background: var(--input); color: var(--fg); font: inherit; outline: none;
+    transition: border-color var(--t) ease, box-shadow var(--t) var(--ease), background-color var(--t) ease;
+  }
+  #url:hover { border-color: color-mix(in srgb, var(--fg) 18%, transparent); }
+  #url:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  #url::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+  /* Thin progress line along the bottom of the toolbar while the page loads. */
+  #progress {
+    position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden;
+    opacity: 0; transition: opacity var(--t-slow) ease; pointer-events: none;
+  }
+  #progress.on { opacity: 1; }
+  #progress::before {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), #ff6b4a, transparent);
+    animation: sweep 1.1s var(--ease) infinite;
+  }
+  #shield { display: flex; align-items: center; gap: 4px; padding: 0 6px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; transition: opacity var(--t) ease; }
+  #shield.off { opacity: .45; }
+  #shield.bump .ic { animation: pop var(--t-slow) var(--spring); color: var(--accent); }
+  #mem { padding: 0 6px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer; border-radius: 6px; transition: background-color var(--t-fast) ease; }
+  #mem:hover { background: var(--hover); }
+  #mem b { color: var(--fg); font-weight: 600; }
+  /* Star inside the address bar */
+  #urlwrap { flex: 1; position: relative; display: flex; align-items: center; margin: 0 6px; }
+  #urlwrap #url { margin: 0; padding-right: 36px; width: 100%; }
+  #star { position: absolute; right: 4px; width: 24px !important; height: 24px !important; border-radius: 12px !important; }
+  #star.on { color: var(--accent); }
+  #star.on svg path { fill: currentColor; }
+  #star.pop .ic { animation: pop var(--t-slow) var(--spring); }
+  #zoom { position: absolute; right: 30px; font-size: 11.5px; padding: 1px 7px; border-radius: 9px; background: var(--hover); color: var(--fg); cursor: pointer; display: none; }
+  #zoom.on { display: block; animation: pop var(--t-slow) var(--spring); }
+  /* Downloads button: a ring that fills while files download */
+  #dl { position: relative; display: none !important; }
+  #dl.on { display: grid !important; animation: pop var(--t-slow) var(--spring); }
+  #dl svg.ring { position: absolute; inset: 2px; width: 26px; height: 26px; transform: rotate(-90deg); pointer-events: none; }
+  #dl svg.ring circle { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; transition: stroke-dashoffset var(--t-slow) var(--ease); }
+  #dl.busy .ic { color: var(--accent); }
+  /* Bookmarks bar */
+  #bmbar { display: none; align-items: center; gap: 2px; height: 30px; padding: 0 8px; background: var(--tab-active); border-bottom: 1px solid var(--line); overflow: hidden; }
+  #bmbar.on { display: flex; }
+  .bm { display: flex; align-items: center; gap: 6px; max-width: 180px; height: 24px; padding: 0 9px; border-radius: 6px; color: var(--fg); cursor: pointer; white-space: nowrap; flex: none; transition: background-color var(--t-fast) ease, transform var(--t) var(--spring); animation: pop var(--t-slow) var(--spring) backwards; }
+  .bm:hover { background: var(--hover); }
+  .bm:active { transform: scale(.95); }
+  .bm span { overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .bm .fav { width: 14px; height: 14px; border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 9px; font-weight: 700; text-transform: uppercase; background: color-mix(in srgb, var(--accent) 25%, transparent); }
+  .bm.drag { opacity: .4; }
+  .bm.over { box-shadow: -2px 0 0 var(--accent); }
+  #bmall { margin-left: auto; flex: none; color: var(--muted); }
+  #toast {
+    position: fixed; right: 92px; top: 44px; max-width: 46%; padding: 5px 12px; border-radius: 15px;
+    background: var(--warn); color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; pointer-events: none;
+    opacity: 0; transform: translateY(-8px) scale(.96);
+    transition: opacity var(--t) ease, transform var(--t-slow) var(--spring);
+  }
+  #toast.show { opacity: 1; transform: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  @keyframes sweep { from { left: -35%; } to { left: 100%; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  }
+</style>
+</head>
+<body>
+<div id="tabs"></div>
+<script>/*ICONS*/</script>
+<div id="bar">
+  <button id="back" title="Πίσω (Alt+Αριστερό βέλος)" data-icon="back"></button>
+  <button id="forward" title="Μπροστά (Alt+Δεξί βέλος)" data-icon="forward"></button>
+  <button id="reload" title="Ανανέωση (F5)" data-icon="reload"></button>
+  <div id="urlwrap"><input id="url" spellcheck="false" autocomplete="off" placeholder="Αναζήτηση ή διεύθυνση"><span id="zoom" title="Ζουμ. Κλικ για 100%"></span><button id="star" title="Σελιδοδείκτης (Ctrl+D)" data-icon="star"></button></div>
+  <button id="reader" title="Ανάγνωση (F9)" data-icon="reader"></button>
+  <span id="shield" title="Μπλοκαρισμένα σε αυτή τη σελίδα"></span>
+  <span id="mem" title="Μνήμη"></span>
+  <button id="dl" title="Λήψεις (Ctrl+J)" data-icon="download"></button>
+  <button id="ext" title="Επεκτάσεις" data-icon="ext"></button>
+  <button id="taskmgr" title="Διαχείριση εργασιών (Shift+Esc)" data-icon="activity"></button>
+  <button id="settings" title="Ρυθμίσεις" data-icon="settings"></button>
+  <div id="progress"></div>
+</div>
+<div id="bmbar"></div>
+<div id="toast"></div>
+<script>
+  const send = msg => window.ipc.postMessage(JSON.stringify(msg));
+  const STATE_LABEL = {
+    suspended: 'Σε αναστολή',
+    discarded: 'Εκτός μνήμης',
+  };
+  const LOGO = `<!--LOGO-->`;
+  const $ = id => document.getElementById(id);
+  for (const b of document.querySelectorAll('[data-icon]')) b.innerHTML = icon(b.dataset.icon, 18);
+  const url = $('url');
+  let state = { tabs: [], active: null };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const EASE = 'cubic-bezier(.2,.8,.2,1)';
+  const anim = (el, frames, ms) => reduced.matches ? null : el.animate(frames, { duration: ms, easing: EASE });
+
+  // Tab elements by id, kept between renders so they can animate.
+  const tabEls = new Map();
+  let firstRender = true;
+  const strip = $('tabs');
+  const logo = document.createElement('div');
+  logo.id = 'logo'; logo.innerHTML = LOGO;
+  const ind = document.createElement('div');
+  ind.id = 'ind';
+  const plus = document.createElement('button');
+  plus.id = 'new'; plus.title = 'Νέα καρτέλα (Ctrl+T)'; plus.innerHTML = icon('plus', 18);
+  plus.addEventListener('click', () => send({ cmd: 'new' }));
+  strip.append(logo, plus, ind);
+
+  function makeTab(id) {
+    const el = document.createElement('div');
+    el.className = 'tab';
+    el.innerHTML = '<span class="dot"></span><span class="icons"></span><span class="title"></span><button class="close" title="Κλείσιμο (Ctrl+W)">' + icon('close', 14) + '</button>';
+    el.addEventListener('mousedown', e => {
+      if (e.button === 1) { e.preventDefault(); send({ cmd: 'close', id }); }
+      else if (e.button === 0 && !e.target.closest('.close')) send({ cmd: 'switch', id });
+    });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); send({ cmd: 'tab_menu', id, x: e.clientX, y: e.clientY }); });
+    // The speaker icon mutes and unmutes the tab.
+    el.querySelector('.icons').addEventListener('mousedown', e => {
+      if (e.button === 0 && e.target.closest('[data-mute]')) { e.stopPropagation(); send({ cmd: 'tab_action', a: 'mute', id }); }
+    });
+    el.querySelector('.close').addEventListener('click', () => send({ cmd: 'close', id }));
+    return el;
+  }
+
+  function updateTab(el, t, active) {
+    el.className = 'tab ' + t.state + (t.private ? ' private' : '') + (t.pinned ? ' pinned' : '') + (active ? ' active' : '') + (t.loading ? ' loading' : '');
+    const extra = [STATE_LABEL[t.state], t.state === 'discarded' ? '' : `${t.mem_mb} MB`].filter(Boolean).join(', ');
+    el.title = `${t.title}\n${t.url}` + (extra ? `\n${extra}` : '');
+    const icons = (t.private ? 'incognito ' : '') + (t.pinned ? 'pin ' : '') + (t.muted ? 'muted ' : t.audio ? 'audio ' : '') + (t.reader ? 'reader' : '');
+    if (el.dataset.icons !== icons) {
+      el.dataset.icons = icons;
+      el.querySelector('.icons').innerHTML = icons.split(' ').filter(Boolean).map(n =>
+        n === 'audio' || n === 'muted'
+          ? `<span data-mute title="${n === 'muted' ? 'Κατάργηση σίγασης' : 'Σίγαση'}">${icon(n, 13)}</span>`
+          : icon(n, 13)).join('');
+    }
+    const title = t.title || t.url;
+    const titleEl = el.querySelector('.title');
+    if (titleEl.textContent !== title) {
+      titleEl.textContent = title;
+      if (!firstRender) anim(titleEl, [{ opacity: 0, transform: 'translateX(4px)' }, { opacity: 1, transform: 'none' }], 220);
+    }
+  }
+
+  function moveIndicator() {
+    const el = state.active != null && tabEls.get(state.active);
+    if (!el || el.classList.contains('leaving')) { ind.style.opacity = 0; return; }
+    const inset = el.classList.contains('pinned') ? 8 : 12;
+    ind.style.opacity = 1;
+    ind.style.width = Math.max(8, el.offsetWidth - inset * 2) + 'px';
+    ind.style.transform = `translateX(${el.offsetLeft + inset}px)`;
+  }
+
+  let lastShown = null, lastShownId = null;
+  window.render = s => {
+    state = s;
+    // FLIP: remember where every tab was before this update.
+    const before = new Map([...tabEls].map(([id, el]) => [id, el.getBoundingClientRect().left]));
+    const ids = new Set(s.tabs.map(t => t.id));
+
+    // Closed tabs shrink away instead of vanishing.
+    for (const [id, el] of tabEls) {
+      if (ids.has(id)) continue;
+      tabEls.delete(id);
+      el.classList.add('leaving');
+      const a = anim(el, [
+        { maxWidth: el.offsetWidth + 'px', minWidth: '0px', opacity: 1 },
+        { maxWidth: '0px', minWidth: '0px', paddingLeft: '0px', paddingRight: '0px', opacity: 0 },
+      ], 200);
+      if (a) a.onfinish = () => { el.remove(); moveIndicator(); }; else el.remove();
+    }
+
+    let prev = logo;
+    for (const t of s.tabs) {
+      let el = tabEls.get(t.id);
+      const isNew = !el;
+      if (isNew) { el = makeTab(t.id); tabEls.set(t.id, el); }
+      updateTab(el, t, t.id === s.active);
+      if (prev.nextElementSibling !== el) {
+        // Skip over tabs that are still animating out.
+        let next = prev.nextElementSibling;
+        while (next && next.classList.contains('leaving')) { prev = next; next = next.nextElementSibling; }
+        if (next !== el) prev.after(el);
+      }
+      prev = el;
+      if (isNew && !firstRender) {
+        anim(el, [
+          { maxWidth: '0px', minWidth: '0px', opacity: 0, transform: 'translateY(8px)' },
+          { maxWidth: '210px', minWidth: '56px', opacity: 1, transform: 'none' },
+        ], 260);
+      }
+    }
+    // Tabs that changed place (pinning) glide to their new spot.
+    for (const [id, el] of tabEls) {
+      const old = before.get(id);
+      if (old == null) continue;
+      const dx = old - el.getBoundingClientRect().left;
+      if (Math.abs(dx) > 1 && !el.getAnimations().length) {
+        anim(el, [{ transform: `translateX(${dx}px)` }, { transform: 'none' }], 260);
+      }
+    }
+    strip.insertBefore(plus, ind);
+    // Without a transition the first time, so the line does not fly in from the left.
+    if (firstRender) { ind.style.transition = 'none'; moveIndicator(); ind.offsetWidth; ind.style.transition = ''; }
+    else moveIndicator();
+    firstRender = false;
+
+    const active = s.tabs.find(t => t.id === s.active);
+    // Never overwrite what the user is typing.
+    // The new tab page went somewhere: the empty, focused bar shows that address.
+    if (active && document.activeElement === url && !url.value && active.url && lastShown === '' && lastShownId === active.id) url.blur();
+    if (active && document.activeElement !== url) url.value = active.url;
+    lastShown = active ? active.url : null; lastShownId = active ? active.id : null;
+    $('reader').classList.toggle('on', !!(active && active.reader));
+    $('progress').classList.toggle('on', !!(active && active.loading));
+    const blocked = active ? active.blocked : 0;
+    const shield = $('shield');
+    if (shield.dataset.n !== String(blocked)) {
+      const grew = Number(shield.dataset.n || 0) < blocked;
+      shield.dataset.n = blocked;
+      shield.innerHTML = icon('shield', 15) + `<span>${blocked}</span>`;
+      if (grew) { shield.classList.remove('bump'); shield.offsetWidth; shield.classList.add('bump'); }
+    }
+    shield.classList.toggle('off', !s.adblock);
+    setStar(!!s.bookmarked);
+    star.style.display = active && /^https?:/.test(active.url) ? '' : 'none';
+    setZoom(active && active.zoom ? active.zoom : 1);
+    tweenMem(s.mem_mb);
+    $('mem').title = `Μνήμη. Ανοιχτές καρτέλες: ${s.alive} από ${s.tabs.length}`;
+  };
+  addEventListener('resize', moveIndicator);
+  // Transitions of flex-basis move tabs; keep the accent line under the active one.
+  strip.addEventListener('transitionend', e => { if (e.target.classList.contains('tab')) moveIndicator(); });
+
+  // The memory figure counts up or down instead of jumping.
+  let memShown = null, memRaf = 0;
+  function tweenMem(target) {
+    const el = $('mem');
+    if (target == null) { el.innerHTML = ''; memShown = null; return; }
+    if (memShown == null || reduced.matches) { memShown = target; el.innerHTML = `<b>${target} MB</b>`; return; }
+    const from = memShown, start = performance.now();
+    cancelAnimationFrame(memRaf);
+    const step = now => {
+      const k = Math.min(1, (now - start) / 500), e = 1 - Math.pow(1 - k, 3);
+      memShown = Math.round(from + (target - from) * e);
+      el.innerHTML = `<b>${memShown} MB</b>`;
+      if (k < 1) memRaf = requestAnimationFrame(step);
+    };
+    memRaf = requestAnimationFrame(step);
+  }
+
+  let toastTimer;
+  window.toast = text => {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.remove('show'); el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
+  };
+  let themingTimer;
+  window.setTheme = css => {
+    document.documentElement.classList.add('theming');
+    $('theme').textContent = css;
+    clearTimeout(themingTimer);
+    themingTimer = setTimeout(() => { document.documentElement.classList.remove('theming'); moveIndicator(); }, 400);
+  };
+
+  // ----- address bar ---------------------------------------------------------
+  // typed: what the user actually typed (without the inline completion).
+  let typed = '', sugg = null, sel = -1, justFocused = false;
+  const rect = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.bottom, w: r.width }; };
+  const rows = () => sugg ? sugg.items.length + 1 : 0; // + the search row
+
+  window.focusUrl = () => { url.focus(); url.select(); };
+
+  function closeSuggest() {
+    if (sugg) { sugg = null; sel = -1; send({ cmd: 'suggest_close' }); }
+  }
+
+  url.addEventListener('input', e => {
+    const caretAtEnd = url.selectionStart === url.value.length;
+    typed = url.value;
+    const allowInline = caretAtEnd && (e.inputType || '').startsWith('insert');
+    if (!typed.trim()) { closeSuggest(); return; }
+    send({ cmd: 'suggest', q: typed, inline: allowInline, rect: rect(url) });
+  });
+
+  // Rust answers with the history matches; the dropdown is drawn by popup.html.
+  window.suggestions = d => {
+    if (d.q !== typed || document.activeElement !== url) return;
+    sugg = d; sel = -1;
+    if (d.inline && d.inline.toLowerCase().startsWith(typed.toLowerCase()) && url.value === typed) {
+      url.value = d.inline;
+      url.setSelectionRange(typed.length, d.inline.length);
+    }
+  };
+
+  function move(step) {
+    if (!sugg) return;
+    const n = rows();
+    sel = sel + step < -1 ? n - 1 : sel + step >= n ? -1 : sel + step;
+    url.value = sel < 0 ? typed : sel < sugg.items.length ? sugg.items[sel].url : typed;
+    url.setSelectionRange(url.value.length, url.value.length);
+    send({ cmd: 'suggest_sel', i: sel });
+  }
+
+  url.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      const search = sugg && sel === sugg.items.length;
+      const target = search ? typed : url.value;
+      closeSuggest();
+      send({ cmd: 'go', url: target, search: !!search });
+      url.blur();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (sugg) { closeSuggest(); url.value = typed; }
+      else { url.blur(); render(state); }
+    } else if (e.key === 'Delete' && sugg && sel >= 0 && sel < sugg.items.length && e.shiftKey) {
+      e.preventDefault(); // Shift+Del: forget this history entry
+      send({ cmd: 'forget', url: sugg.items[sel].url });
+    }
+  });
+  // Select everything on the first click, but let later clicks place the caret.
+  url.addEventListener('mousedown', () => { justFocused = document.activeElement !== url; });
+  url.addEventListener('mouseup', e => { if (justFocused) { e.preventDefault(); url.select(); justFocused = false; } });
+  // The suggestions dropdown is built on demand: start it now, before the first key.
+  url.addEventListener('focus', () => { typed = url.value; send({ cmd: 'url_focus' }); });
+  url.addEventListener('blur', () => {
+    setTimeout(() => { if (document.activeElement !== url) { closeSuggest(); render(state); } }, 150);
+  });
+
+
+  // ----- bookmarks bar, star, downloads, zoom ---------------------------------
+  const star = $('star');
+  star.onclick = () => { send({ cmd: 'bookmark' }); };
+  function setStar(on) {
+    if (star.classList.contains('on') === on) return;
+    star.classList.toggle('on', on);
+    star.title = on ? 'Αφαίρεση σελιδοδείκτη (Ctrl+D)' : 'Σελιδοδείκτης (Ctrl+D)';
+    star.classList.remove('pop'); star.offsetWidth; star.classList.add('pop');
+  }
+  const bmbar = $('bmbar');
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  let dragId = null;
+  window.setBookmarks = items => {
+    bmbar.textContent = '';
+    bmbar.classList.toggle('on', items.length > 0);
+    items.forEach((b, i) => {
+      const el = document.createElement('div');
+      el.className = 'bm'; el.title = `${b.title}\n${b.url}`; el.draggable = true;
+      el.style.animationDelay = Math.min(i, 10) * 18 + 'ms';
+      const f = document.createElement('span'); f.className = 'fav'; f.textContent = (host(b.url) || '?')[0];
+      const t = document.createElement('span'); t.textContent = b.title || host(b.url);
+      el.append(f, t);
+      el.addEventListener('mouseup', e => {
+        if (e.button === 0) send({ cmd: 'bm_open', url: b.url, tab: e.ctrlKey });
+        else if (e.button === 1) send({ cmd: 'bm_open', url: b.url, tab: true });
+      });
+      // Drag one bookmark onto another to put it in front of it.
+      el.addEventListener('dragstart', e => { dragId = b.id; el.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; });
+      el.addEventListener('dragend', () => { dragId = null; el.classList.remove('drag'); bmbar.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
+      el.addEventListener('dragover', e => { if (dragId != null && dragId !== b.id) { e.preventDefault(); el.classList.add('over'); } });
+      el.addEventListener('dragleave', () => el.classList.remove('over'));
+      el.addEventListener('drop', e => { e.preventDefault(); if (dragId != null && dragId !== b.id) send({ cmd: 'bm_move', id: dragId, before: b.id }); });
+      bmbar.appendChild(el);
+    });
+    const all = document.createElement('div');
+    all.className = 'bm'; all.id = 'bmall'; all.innerHTML = icon('bookmarks', 14) + '<span>Όλοι οι σελιδοδείκτες</span>';
+    all.onclick = () => send({ cmd: 'page', page: 'bookmarks' });
+    if (items.length) bmbar.appendChild(all);
+  };
+
+  const dl = $('dl');
+  const ring = '<svg class="ring" viewBox="0 0 26 26"><circle cx="13" cy="13" r="11.5" stroke-dasharray="72.3" stroke-dashoffset="72.3"/></svg>';
+  dl.insertAdjacentHTML('beforeend', ring);
+  dl.onclick = () => send({ cmd: 'downloads', rect: rect(dl) });
+  let dlShown = false;
+  window.setDownloads = s => {
+    if (s.running > 0) dlShown = true;
+    dl.classList.toggle('on', dlShown);
+    dl.classList.toggle('busy', s.running > 0);
+    const c = dl.querySelector('circle');
+    const pct = s.running > 0 ? (s.pct < 0 ? 15 : s.pct) : 0;
+    c.style.strokeDashoffset = 72.3 * (1 - pct / 100);
+    dl.title = s.running > 0 ? `Λήψεις: ${s.running} σε εξέλιξη (Ctrl+J)` : 'Λήψεις (Ctrl+J)';
+  };
+
+  const zoom = $('zoom');
+  zoom.onclick = () => send({ cmd: 'zoom', step: 0 });
+  window.setZoom = z => {
+    const pct = Math.round(z * 100);
+    zoom.textContent = pct + '%';
+    zoom.classList.toggle('on', pct !== 100);
+  };
+
+  // ----- buttons and keys ----------------------------------------------------
+  $('back').onclick = () => send({ cmd: 'back' });
+  $('forward').onclick = () => send({ cmd: 'forward' });
+  $('reload').onclick = () => send({ cmd: 'reload' });
+  $('reader').onclick = () => send({ cmd: 'reader' });
+  $('taskmgr').onclick = () => send({ cmd: 'taskmgr' });
+  $('mem').onclick = () => send({ cmd: 'taskmgr' });
+  $('settings').onclick = () => send({ cmd: 'settings' });
+  $('ext').onclick = () => send({ cmd: 'extensions', rect: rect($('ext')) });
+  // A click anywhere else on the bar closes the extensions menu / popup.
+  document.addEventListener('mousedown', e => { if (!e.target.closest('#ext')) send({ cmd: 'ext_close' }); });
+
+  document.addEventListener('keydown', e => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (ctrl && e.shiftKey && key === 't') { e.preventDefault(); send({ cmd: 'reopen' }); }
+    else if (ctrl && key === 't') { e.preventDefault(); send({ cmd: 'new' }); }
+    else if (ctrl && key === 'w') { e.preventDefault(); send({ cmd: 'close' }); }
+    else if (ctrl && (key === 'l' || key === 'k')) { e.preventDefault(); focusUrl(); }
+    else if (ctrl && key === 'r') { e.preventDefault(); send({ cmd: 'reload' }); }
+    else if (ctrl && e.shiftKey && key === 'b') { e.preventDefault(); send({ cmd: 'toggle_bar' }); }
+    else if (ctrl && e.shiftKey && key === 'o') { e.preventDefault(); send({ cmd: 'page', page: 'bookmarks' }); }
+    else if (ctrl && e.shiftKey && key === 'n') { e.preventDefault(); send({ cmd: 'private' }); }
+    else if (ctrl && key === 'd') { e.preventDefault(); send({ cmd: 'bookmark' }); }
+    else if (ctrl && key === 'h') { e.preventDefault(); send({ cmd: 'page', page: 'history' }); }
+    else if (ctrl && key === 'j') { e.preventDefault(); send({ cmd: 'page', page: 'downloads' }); }
+    else if (ctrl && key === 'n') { e.preventDefault(); send({ cmd: 'new' }); }
+    else if (ctrl && /^[1-9]$/.test(e.key)) { e.preventDefault(); send({ cmd: 'select', n: Number(e.key) }); }
+    else if (ctrl && (e.key === '=' || e.key === '+')) { e.preventDefault(); send({ cmd: 'zoom', step: 1 }); }
+    else if (ctrl && e.key === '-') { e.preventDefault(); send({ cmd: 'zoom', step: -1 }); }
+    else if (ctrl && e.key === '0') { e.preventDefault(); send({ cmd: 'zoom', step: 0 }); }
+    else if (e.key === 'F6') { e.preventDefault(); focusUrl(); }
+    else if (e.key === 'F11') { e.preventDefault(); send({ cmd: 'fullscreen' }); }
+    else if (e.altKey && e.key === 'Home') { e.preventDefault(); send({ cmd: 'home' }); }
+    else if (ctrl && e.key === 'Tab') { e.preventDefault(); send({ cmd: 'cycle', dir: e.shiftKey ? -1 : 1 }); }
+    else if (e.shiftKey && e.key === 'Escape') { e.preventDefault(); send({ cmd: 'taskmgr' }); }
+    else if (e.key === 'F5') { e.preventDefault(); send({ cmd: 'reload' }); }
+    else if (e.key === 'F9') { e.preventDefault(); send({ cmd: 'reader' }); }
+    else if (e.altKey && e.key === 'ArrowLeft') send({ cmd: 'back' });
+    else if (e.altKey && e.key === 'ArrowRight') send({ cmd: 'forward' });
+  });
+  document.addEventListener('contextmenu', e => { if (e.target.id !== 'url') e.preventDefault(); });
+  // Mouse side buttons on the bar too.
+  document.addEventListener('mouseup', e => {
+    if (e.button === 3) { e.preventDefault(); send({ cmd: 'back' }); }
+    else if (e.button === 4) { e.preventDefault(); send({ cmd: 'forward' }); }
+  });
+
+  send({ cmd: 'ready' });
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+[toolchain]
+# WebView2 / windows-rs build cleanly with MSVC (the GNU toolchain lacks dlltool here).
+channel = "stable-x86_64-pc-windows-msvc"

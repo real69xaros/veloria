@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<style id="theme">/*THEME*/</style>
+<style>
+  * { box-sizing: border-box; }
+  :root { --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+  .theming, .theming * { transition: background-color 320ms ease, color 320ms ease, border-color 320ms ease !important; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 24px 80px; animation: rise 380ms var(--ease) backwards; }
+  header { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; }
+  header .logo svg { width: 30px; height: 30px; display: block; }
+  h1 { font-size: 21px; margin: 0; flex: 1; }
+  nav { display: flex; gap: 4px; margin-bottom: 18px; }
+  nav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+  nav a:hover { background: var(--hover); color: var(--fg); }
+  nav a.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--fg); }
+  .tools { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  input[type=text], input[type=search], select {
+    background: var(--input); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+    font: inherit; padding: 7px 11px; outline: none; transition: border-color 160ms ease, box-shadow 200ms var(--ease);
+  }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .tools input[type=search] { flex: 1; min-width: 200px; }
+  button {
+    background: var(--input); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; font: inherit;
+    padding: 6px 12px; cursor: pointer; transition: background-color 120ms ease, transform 160ms var(--spring);
+  }
+  button:hover { background: var(--hover); }
+  button:active { transform: scale(.95); }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  button.icon { padding: 4px; display: grid; place-items: center; background: none; border-color: transparent; color: var(--muted); }
+  button.icon:hover { color: var(--fg); background: var(--hover); }
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .group { padding: 10px 16px 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .item { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 16px; border-top: 1px solid var(--line); animation: rise 260ms var(--ease) backwards; }
+  .list > .item:first-child, .group + .item { border-top: 0; }
+  .item:hover { background: var(--hover); }
+  .item .main { flex: 1; min-width: 0; cursor: pointer; }
+  .item .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .sub { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .item .time { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; width: 46px; flex: none; }
+  .item .acts { display: flex; gap: 2px; opacity: 0; transition: opacity 120ms ease; }
+  .item:hover .acts, .item:focus-within .acts { opacity: 1; }
+  .fav { width: 18px; height: 18px; flex: none; border-radius: 4px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--fg); display: grid; place-items: center; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+  .bar-tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 16%, transparent); margin-left: 6px; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width 300ms var(--ease); }
+  .state-failed .sub, .state-cancelled .sub { color: var(--warn); }
+  .state-failed .title, .state-cancelled .title { text-decoration: line-through; opacity: .7; }
+  dialog { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: min(460px, 90vw); }
+  dialog::backdrop { background: #0006; }
+  dialog label { display: block; color: var(--muted); font-size: 12.5px; margin: 10px 0 4px; }
+  dialog input[type=text] { width: 100%; }
+  dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--fg) !important; font-size: 14px !important; }
+  /* New tab */
+  body.newtab main { max-width: 720px; padding-top: 14vh; }
+  .nt-logo { display: flex; justify-content: center; margin-bottom: 22px; }
+  .nt-logo svg { width: 64px; height: 64px; }
+  #nt-search { display: block; width: 100%; height: 46px; border-radius: 23px; padding: 0 22px; font-size: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin-top: 28px; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; border-radius: 12px; cursor: pointer; text-align: center; animation: rise 300ms var(--ease) backwards; transition: background-color 120ms ease, transform 200ms var(--spring); }
+  .tile:hover { background: var(--hover); transform: translateY(-2px); }
+  .tile .fav { width: 40px; height: 40px; border-radius: 12px; font-size: 17px; }
+  .tile span { font-size: 12.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nt-head { color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; margin: 28px 0 -16px 6px; }
+</style>
+</head>
+<body>
+<script>/*ICONS*/</script>
+<main id="main"></main>
+<dialog id="edit">
+  <form method="dialog">
+    <b>Σελιδοδείκτης</b>
+    <label>Όνομα</label><input type="text" id="e-title">
+    <label>Διεύθυνση</label><input type="text" id="e-url">
+    <label>Φάκελος</label><input type="text" id="e-folder" list="folders"><datalist id="folders"></datalist>
+    <label class="check"><input type="checkbox" id="e-bar"> Στη μπάρα σελιδοδεικτών</label>
+    <div class="btns"><button value="cancel">Άκυρο</button><button value="ok" class="primary">Αποθήκευση</button></div>
+  </form>
+</dialog>
+<script>
+  const send = msg => window.ipc.postMessage(JSON.stringify(msg));
+  const LOGO = `<!--LOGO-->`;
+  const PAGES = { bookmarks: 'Σελιδοδείκτες', history: 'Ιστορικό', downloads: 'Λήψεις' };
+  let page = window.__PAGE || 'bookmarks';
+  let data = window.__DATA || {};
+  const main = document.getElementById('main');
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+  const fav = u => `<span class="fav">${esc((host(u) || '?')[0])}</span>`;
+  const open = (url, e) => send({ cmd: 'open', url, tab: !!(e && (e.ctrlKey || e.button === 1)) });
+  let query = '';
+
+  function shell(title, tools) {
+    document.title = title;
+    main.innerHTML = `<header><span class="logo">${LOGO}</span><h1>${esc(title)}</h1></header>
+      <nav>${Object.entries(PAGES).map(([k, v]) => `<a data-p="${k}" class="${k === page ? 'on' : ''}">${v}</a>`).join('')}</nav>
+      <div class="tools">${tools}</div><div class="list" id="list"></div>`;
+    main.querySelectorAll('nav a').forEach(a => a.onclick = () => send({ cmd: 'page', page: a.dataset.p }));
+    const s = main.querySelector('input[type=search]');
+    if (s) { s.value = query; s.oninput = () => { query = s.value; draw(); }; s.focus(); }
+  }
+
+  function item(cls, inner, acts) {
+    const el = document.createElement('div');
+    el.className = 'item ' + (cls || '');
+    el.innerHTML = inner + (acts ? `<div class="acts">${acts}</div>` : '');
+    return el;
+  }
+  const act = (a, ic, title) => `<button class="icon" data-a="${a}" title="${title}">${icon(ic, 15)}</button>`;
+
+  // ----- bookmarks
+  function bookmarks() {
+    shell('Σελιδοδείκτες', `<input type="search" placeholder="Αναζήτηση σελιδοδεικτών">
+      <select id="import"><option value="">Εισαγωγή από...</option>${(data.sources || []).map(s => `<option>${esc(s)}</option>`).join('')}</select>`);
+    const imp = document.getElementById('import');
+    if (!(data.sources || []).length) imp.hidden = true;
+    imp.onchange = () => { if (imp.value) send({ cmd: 'bm_import', from: imp.value }); imp.value = ''; };
+    draw = () => {
+      const list = document.getElementById('list');
+      list.textContent = '';
+      const q = query.toLowerCase();
+      const items = (data.items || []).filter(b => !q || (b.title + ' ' + b.url + ' ' + b.folder).toLowerCase().includes(q));
+      if (!items.length) { list.innerHTML = `<div class="empty">${q ? 'Τίποτα δεν ταιριάζει' : 'Δεν έχεις σελιδοδείκτες ακόμα. Πάτα Ctrl+D σε μια σελίδα για να την προσθέσεις.'}</div>`; return; }
+      const groups = new Map();
+      for (const b of items) { const g = b.folder || ''; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(b); }
+      const names = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+      let i = 0;
+      for (const g of names) {
+        if (names.length > 1 || g) { const h = document.createElement('div'); h.className = 'group'; h.textContent = g || 'Χωρίς φάκελο'; list.appendChild(h); }
+        for (const b of groups.get(g)) {
+          const el = item('', `${fav(b.url)}<div class="main"><div class="title">${esc(b.title)}${b.bar ? '<span class="bar-tag">μπάρα</span>' : ''}</div><div class="sub">${esc(b.url)}</div></div>`,
+            act('edit', 'settings', 'Επεξεργασία') + act('del', 'close', 'Διαγραφή'));
+          el.style.animationDelay = Math.min(i++, 12) * 12 + 'ms';
+          el.querySelector('.main').addEventListener('mousedown', e => { if (e.button < 2) open(b.url, e); });
+          el.querySelector('[data-a=edit]').onclick = () => edit(b);
+          el.querySelector('[data-a=del]').onclick = () => send({ cmd: 'bm_remove', id: b.id });
+          list.appendChild(el);
+        }
+      }
+    };
+    draw();
+  }
+
+  function edit(b) {
+    const d = document.getElementById('edit');
+    const $ = id => document.getElementById(id);
+    $('e-title').value = b.title; $('e-url').value = b.url; $('e-folder').value = b.folder || ''; $('e-bar').checked = !!b.bar;
+    $('folders').innerHTML = [...new Set((data.items || []).map(x => x.folder).filter(Boolean))].map(f => `<option value="${esc(f)}">`).join('');
+    d.onclose = () => {
+      if (d.returnValue === 'ok') send({ cmd: 'bm_update', id: b.id, title: $('e-title').value, url: $('e-url').value, folder: $('e-folder').value, bar: $('e-bar').checked });
+    };
+    d.showModal();
+  }
+
+  // ----- history
+  function history() {
+    shell('Ιστορικό', `<input type="search" placeholder="Αναζήτηση στο ιστορικό">
+      <select id="clear"><option value="">Διαγραφή...</option><option value="3600">Τελευταία ώρα</option><option value="86400">Τελευταίες 24 ώρες</option><option value="604800">Τελευταία εβδομάδα</option><option value="0">Όλο το ιστορικό</option></select>`);
+    const clear = document.getElementById('clear');
+    clear.onchange = () => { if (clear.value !== '') send({ cmd: 'hist_clear', secs: Number(clear.value) }); clear.value = ''; };
+    let timer;
+    draw = () => { clearTimeout(timer); timer = setTimeout(() => send({ cmd: 'hist_query', q: query }), 120); };
+    drawHistory();
+  }
+  function drawHistory() {
+    const list = document.getElementById('list');
+    if (!list) return;
+    list.textContent = '';
+    const items = data.items || [];
+    if (!items.length) { list.innerHTML = `<div class="empty">${query ? 'Τίποτα δεν ταιριάζει' : 'Το ιστορικό είναι άδειο'}</div>`; return; }
+    const day = s => {
+      const d = new Date(s * 1000), t = new Date(); t.setHours(0, 0, 0, 0);
+      const diff = Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+      return diff === 0 ? 'Σήμερα' : diff === 1 ? 'Χθες' : d.toLocaleDateString('el', { weekday: 'long', day: 'numeric', month: 'long' });
+    };
+    let last = null, i = 0;
+    for (const h of items) {
+      const g = day(h.last);
+      if (g !== last) { last = g; const el = document.createElement('div'); el.className = 'group'; el.textContent = g; list.appendChild(el); }
+      const time = new Date(h.last * 1000).toLocaleTimeString('el', { hour: '2-digit', minute: '2-digit' });
+      const el = item('', `<span class="time">${time}</span>${fav(h.url)}<div class="main"><div class="title">${esc(h.title || h.url)}</div><div class="sub">${esc(host(h.url))}</div></div>`,
+        act('del', 'close', 'Αφαίρεση'));
+      el.style.animationDelay = Math.min(i++, 12) * 10 + 'ms';
+      el.querySelector('.main').addEventListener('mousedown', e => { if (e.button < 2) open(h.url, e); });
+      el.querySelector('[data-a=del]').onclick = () => { send({ cmd: 'hist_forget', url: h.url }); el.remove(); };
+      list.appendChild(el);
+    }
+  }
+
+  // ----- downloads
+  const size = n => n < 0 ? '?' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+  const STATE = { done: '', failed: 'Απέτυχε', cancelled: 'Ακυρώθηκε', paused: 'Σε παύση' };
+  function downloads() {
+    shell('Λήψεις', `<input type="search" placeholder="Αναζήτηση στις λήψεις"><button id="dl-folder">Άνοιγμα φακέλου</button><button id="dl-clear">Καθαρισμός λίστας</button>`);
+    document.getElementById('dl-folder').onclick = () => send({ cmd: 'dl', a: 'folder' });
+    document.getElementById('dl-clear').onclick = () => send({ cmd: 'dl', a: 'clear' });
+    draw = drawDownloads;
+    draw();
+  }
+  function drawDownloads() {
+    const list = document.getElementById('list');
+    if (!list) return;
+    const q = query.toLowerCase();
+    const items = (data.items || []).filter(d => !q || (d.name + ' ' + d.url).toLowerCase().includes(q));
+    list.textContent = '';
+    if (!items.length) { list.innerHTML = `<div class="empty">${q ? 'Τίποτα δεν ταιριάζει' : 'Καμία λήψη'}</div>`; return; }
+    for (const d of items) {
+      const running = d.state === 'progress' || d.state === 'paused';
+      const pct = d.total > 0 ? Math.round(100 * d.received / d.total) : 0;
+      const sub = running ? `${size(d.received)} από ${size(d.total)}${d.state === 'paused' ? ' · σε παύση' : ''}` : [STATE[d.state], size(d.total > 0 ? d.total : d.received), host(d.url)].filter(Boolean).join(' · ');
+      const acts = running
+        ? (d.state === 'paused' ? act('resume', 'forward', 'Συνέχεια') : act('pause', 'muted', 'Παύση')) + act('cancel', 'close', 'Ακύρωση')
+        : (d.state === 'done' ? act('show', 'ext', 'Εμφάνιση στον φάκελο') : '') + act('remove', 'close', 'Αφαίρεση από τη λίστα');
+      const el = item('state-' + d.state, `${fav(d.name)}<div class="main"><div class="title">${esc(d.name)}</div><div class="sub">${esc(sub)}</div>${running ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>`, acts);
+      el.querySelector('.main').onclick = () => d.state === 'done' && send({ cmd: 'dl', a: 'open', id: d.id });
+      el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => send({ cmd: 'dl', a: b.dataset.a, id: d.id }));
+      list.appendChild(el);
+    }
+  }
+
+  // ----- new tab
+  function newtab() {
+    document.body.classList.add('newtab');
+    document.title = 'Νέα καρτέλα';
+    main.innerHTML = `<div class="nt-logo">${LOGO}</div>
+      <input type="search" id="nt-search" placeholder="Αναζήτηση ή διεύθυνση" autocomplete="off">
+      <div id="nt-tiles"></div>`;
+    const s = document.getElementById('nt-search');
+    s.addEventListener('keydown', e => { if (e.key === 'Enter' && s.value.trim()) send({ cmd: 'go', url: s.value }); });
+    const tiles = document.getElementById('nt-tiles');
+    const block = (title, list) => {
+      if (!list.length) return;
+      tiles.insertAdjacentHTML('beforeend', `<div class="nt-head">${title}</div>`);
+      const g = document.createElement('div'); g.className = 'tiles';
+      list.forEach((t, i) => {
+        const el = document.createElement('div');
+        el.className = 'tile'; el.title = t.url; el.style.animationDelay = i * 25 + 'ms';
+        el.innerHTML = `${fav(t.url)}<span>${esc(t.title || host(t.url))}</span>`;
+        el.addEventListener('mousedown', e => { if (e.button < 2) open(t.url, e); });
+        g.appendChild(el);
+      });
+      tiles.appendChild(g);
+    };
+    block('Συχνά', data.top || []);
+    block('Σελιδοδείκτες', data.bookmarks || []);
+  }
+
+  let draw = () => {};
+  const RENDER = { bookmarks, history, downloads, newtab };
+  function render() { (RENDER[page] || bookmarks)(); }
+  // Rust sends fresh data (and maybe another page) after every change.
+  window.update = (p, d) => {
+    const changed = p !== page;
+    page = p; data = d;
+    if (changed) { query = ''; render(); }
+    else if (page === 'history') drawHistory();
+    else draw();
+  };
+  let themingTimer;
+  window.setTheme = css => {
+    document.documentElement.classList.add('theming');
+    document.getElementById('theme').textContent = css;
+    clearTimeout(themingTimer);
+    themingTimer = setTimeout(() => document.documentElement.classList.remove('theming'), 400);
+  };
+  render();
+</script>
+</body>
+</html>

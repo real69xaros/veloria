@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<style id="theme">/*THEME*/</style>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow: hidden; background: transparent; }
+  body { font: 13px "Segoe UI", system-ui, sans-serif; color: var(--fg); user-select: none; }
+  #box {
+    margin: 0 2px 2px; padding: 4px; background: var(--tab-active); border: 1px solid var(--line);
+    border-top: 0; border-radius: 0 0 12px 12px; box-shadow: 0 8px 24px #0006;
+  }
+  :root { --ease: cubic-bezier(.2, .8, .2, 1); }
+  #box.enter { animation: drop 180ms var(--ease); transform-origin: top; }
+  #box.menu { margin: 2px; border-top: 1px solid var(--line); border-radius: 10px; }
+  #box.menu.enter { animation: menu 160ms var(--ease); transform-origin: var(--ox, left) top; }
+  #box.enter .row { animation: rise 220ms var(--ease) backwards; }
+  .row { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; cursor: default;
+    transition: background-color 120ms ease, transform 120ms var(--ease); }
+  .row:hover { background: var(--hover); }
+  .row:active { transform: scale(.98); }
+  .row.sel { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+  .menu .row { height: 32px; }
+  .menu .row .title { max-width: none; flex: 1; }
+  .menu .row.disabled { opacity: .4; pointer-events: none; }
+  .row .key { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .downloads .row { height: 44px; position: relative; }
+  .downloads .row .title { flex: 1; max-width: none; }
+  .downloads .row .url { max-width: 120px; }
+  .dlbar { position: absolute; left: 36px; right: 10px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--accent); max-width: calc(100% - 46px); transition: width 300ms var(--ease); }
+  .dlx { cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  .dlx:hover { background: var(--hover); color: var(--fg); }
+  .row.failed .title, .row.cancelled .title { text-decoration: line-through; opacity: .7; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-6px) scaleY(.97); } }
+  @keyframes menu { from { opacity: 0; transform: scale(.94); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(-3px); } }
+  @media (prefers-reduced-motion: reduce) { #box.enter, #box.enter .row { animation: none; } }
+  .row .ico { flex: none; width: 18px; height: 18px; display: grid; place-items: center; font-size: 14px; color: var(--muted); }
+  .row .ico img { width: 18px; height: 18px; }
+  .row .title { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+  .row .url { flex: 1; margin-left: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
+  .row .url.muted { color: var(--muted); }
+  .row.off { opacity: .5; }
+  .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  .empty { padding: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="box"></div>
+<script>/*ICONS*/</script>
+<script>
+  const send = msg => window.ipc.postMessage(JSON.stringify(msg));
+  const box = document.getElementById('box');
+  const row = (cls, icon, title, url, onPick) => {
+    const el = document.createElement('div');
+    el.className = 'row ' + cls;
+    el.innerHTML = '<span class="ico"></span><span class="title"></span><span class="url"></span>';
+    const ico = el.querySelector('.ico');
+    if (icon && icon.startsWith('data:')) { const img = new Image(); img.src = icon; ico.appendChild(img); }
+    else if (icon) ico.innerHTML = window.icon(icon, 16);
+    el.querySelector('.title').textContent = title;
+    el.querySelector('.url').textContent = url;
+    // mousedown, so the pick lands before the address bar loses focus
+    el.addEventListener('mousedown', e => { e.preventDefault(); onPick(); });
+    box.appendChild(el);
+    return el;
+  };
+
+  // Address bar suggestions: { items: [{url,title}], search, selected }
+  window.showSuggest = d => {
+    box.textContent = '';
+    d.items.forEach((it, i) => {
+      const r = row(i === d.selected ? 'sel' : '', 'history', it.title || it.url, it.title ? it.url : '', () => send({ cmd: 'pick', url: it.url }));
+      r.querySelector('.url').classList.toggle('muted', !it.title);
+    });
+    if (d.search) {
+      const i = d.items.length;
+      row(i === d.selected ? 'sel' : '', 'search', d.search, 'Αναζήτηση', () => send({ cmd: 'pick', url: d.search, search: true }));
+    }
+    enter('');
+  };
+
+  // Replays the entrance animation each time the popup opens; rows follow one after another.
+  let shownKind = null;
+  function enter(kind, always) {
+    const fresh = always || document.hidden || shownKind !== kind;
+    shownKind = kind;
+    box.className = kind; // also drops .enter, so rows rebuilt while typing do not animate
+    if (!fresh) return;
+    box.offsetWidth;
+    box.classList.add('enter');
+    [...box.querySelectorAll('.row')].forEach((r, i) => r.style.animationDelay = Math.min(i, 8) * 14 + 'ms');
+  }
+
+  window.select = i => [...box.querySelectorAll('.row')].forEach((r, k) => r.classList.toggle('sel', k === i));
+
+  // Extensions menu: [{wv_id, name, icon, popup, enabled}]
+  window.showExtensions = (list, storePage) => {
+    box.textContent = '';
+    if (storePage) {
+      row('sel', 'plus', 'Εγκατάσταση αυτής της επέκτασης', '', () => send({ cmd: 'ext_install_current' }));
+      const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s);
+    }
+    if (!list.length) {
+      const e = document.createElement('div');
+      e.className = 'empty'; e.textContent = 'Καμία επέκταση';
+      box.appendChild(e);
+    }
+    for (const x of list) {
+      const hint = !x.enabled ? 'ανενεργή' : x.popup ? '' : 'χωρίς μενού';
+      const r = row(x.enabled ? '' : 'off', x.icon || 'ext', x.name, hint, () => send({ cmd: 'ext_open', id: x.wv_id }));
+      r.querySelector('.url').classList.add('muted');
+    }
+    const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s);
+    row('', 'settings', 'Διαχείριση επεκτάσεων', '', () => send({ cmd: 'ext_manage' }));
+    row('', 'plus', 'Chrome Web Store', '', () => send({ cmd: 'ext_store' }));
+    enter('', true);
+  };
+
+  // Tab right-click menu: items are {a, label, icon, key, disabled} or "-".
+  window.showMenu = (items, id) => {
+    box.textContent = '';
+    for (const it of items) {
+      if (it === '-') { const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s); continue; }
+      const r = row(it.disabled ? 'disabled' : '', it.icon || 'blank', it.label, '', () => send({ cmd: 'menu', a: it.a, id }));
+      r.querySelector('.url').remove();
+      if (it.key) { const k = document.createElement('span'); k.className = 'key'; k.textContent = it.key; r.appendChild(k); }
+    }
+    enter('menu', true);
+  };
+  // Downloads panel: the last few downloads, then shortcuts.
+  const human = n => n < 0 ? '?' : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+  window.showDownloads = list => {
+    const again = shownKind === 'downloads' && !document.hidden;
+    box.textContent = '';
+    if (!list.length) {
+      const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Καμία λήψη'; box.appendChild(e);
+    }
+    for (const d of list) {
+      const running = d.state === 'progress' || d.state === 'paused';
+      const pct = d.total > 0 ? Math.round(100 * d.received / d.total) : 0;
+      const sub = running ? `${human(d.received)} από ${human(d.total)}` + (d.state === 'paused' ? ' · σε παύση' : '')
+        : d.state === 'done' ? human(d.total > 0 ? d.total : d.received) : d.state === 'cancelled' ? 'Ακυρώθηκε' : 'Απέτυχε';
+      const r = row('dlrow ' + d.state, 'download', d.name, sub, () => send({ cmd: 'dl', a: d.state === 'done' ? 'open' : 'all', id: d.id }));
+      if (running) {
+        const bar = document.createElement('i'); bar.className = 'dlbar'; bar.style.width = pct + '%';
+        r.appendChild(bar);
+        const x = document.createElement('span'); x.className = 'key dlx'; x.textContent = 'Ακύρωση';
+        x.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); send({ cmd: 'dl', a: 'cancel', id: d.id }); });
+        r.appendChild(x);
+      } else if (d.state === 'done') {
+        const x = document.createElement('span'); x.className = 'key dlx'; x.textContent = 'Φάκελος';
+        x.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); send({ cmd: 'dl', a: 'show', id: d.id }); });
+        r.appendChild(x);
+      }
+    }
+    const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s);
+    row('', 'folder', 'Άνοιγμα φακέλου λήψεων', '', () => send({ cmd: 'dl', a: 'folder' })).querySelector('.url').remove();
+    row('', 'download', 'Όλες οι λήψεις', 'Ctrl+J', () => send({ cmd: 'dl', a: 'all' })).querySelector('.url').classList.add('muted');
+    if (!again) enter('downloads', true); else box.className = 'downloads';
+  };
+  addEventListener('keydown', e => { if (e.key === 'Escape') send({ cmd: 'menu_close' }); });
+
+  window.setTheme = css => { document.getElementById('theme').textContent = css; };
+  window.height = () => Math.ceil(box.getBoundingClientRect().height) + 2;
+  send({ cmd: 'popup_ready' });
+</script>
+</body>
+</html>

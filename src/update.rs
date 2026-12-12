@@ -1,0 +1,166 @@
+//! Automatic updates from GitHub Releases.
+//!
+//! A release carries `VeloriaSetup.exe` (the same exe, which installs itself)
+//! and `VeloriaSetup.exe.sha256`. The installed copy checks once a day, on a
+//! background thread; a newer version is downloaded next to the running exe,
+//! checked against its hash and swapped in by renaming (a running exe can be
+//! renamed, not overwritten). It takes effect at the next start.
+
+use crate::install;
+use sha2::{Digest, Sha256};
+use std::path::Path;
+use std::time::Duration;
+
+pub const REPO: &str = "real69xaros/veloria";
+const ASSET: &str = "VeloriaSetup.exe";
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    /// Already the newest version.
+    Current,
+    /// This version was downloaded and is used from the next start.
+    Ready(String),
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(120)))
+        .user_agent(concat!("Veloria/", env!("CARGO_PKG_VERSION")))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into()
+}
+
+/// "v1.2.3" / "1.2" -> (1, 2, 3); None for anything else.
+pub fn parse_version(v: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = v.trim().trim_start_matches(['v', 'V']).split(['.', '-', '+']);
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next().unwrap_or("0").parse().ok()?;
+    let patch = parts.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
+pub fn is_newer(latest: &str, current: &str) -> bool {
+    match (parse_version(latest), parse_version(current)) {
+        (Some(l), Some(c)) => l > c,
+        _ => false,
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Check, and when there is a newer release, download and stage it.
+pub fn check_and_stage() -> Result<Outcome, String> {
+    let agent = agent();
+    let text = agent
+        .get(&format!("https://api.github.com/repos/{REPO}/releases/latest"))
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    let release: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let tag = release["tag_name"].as_str().unwrap_or_default().to_string();
+    if !is_newer(&tag, install::VERSION) {
+        return Ok(Outcome::Current);
+    }
+    let asset_url = |name: &str| {
+        release["assets"].as_array().and_then(|a| {
+            a.iter()
+                .find(|x| x["name"].as_str() == Some(name))
+                .and_then(|x| x["browser_download_url"].as_str())
+                .map(str::to_string)
+        })
+    };
+    let exe_url = asset_url(ASSET).ok_or("η έκδοση δεν έχει αρχείο εγκατάστασης")?;
+    let sum_url = asset_url(&format!("{ASSET}.sha256")).ok_or("η έκδοση δεν έχει hash")?;
+    let expected = agent
+        .get(&sum_url)
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    let expected = expected.split_whitespace().next().unwrap_or_default().to_lowercase();
+    let bytes = agent
+        .get(&exe_url)
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .with_config()
+        .limit(128 * 1024 * 1024)
+        .read_to_vec()
+        .map_err(|e| e.to_string())?;
+    if hex(&Sha256::digest(&bytes)) != expected {
+        return Err("το αρχείο που κατέβηκε δεν ταιριάζει με το hash".into());
+    }
+    stage(&install::install_dir(), &bytes)?;
+    Ok(Outcome::Ready(tag.trim_start_matches(['v', 'V']).to_string()))
+}
+
+/// Put `bytes` in place of `dir\veloria.exe`, keeping the running file as an `old` copy.
+pub fn stage(dir: &Path, bytes: &[u8]) -> Result<(), String> {
+    let target = dir.join("veloria.exe");
+    let new = dir.join("veloria.new.exe");
+    std::fs::write(&new, bytes).map_err(|e| e.to_string())?;
+    cleanup(dir);
+    if target.exists() {
+        // The running exe may itself be an old copy from an update not yet
+        // applied; pick a free name.
+        let old = (0..100)
+            .map(|i| dir.join(format!("veloria.old{i}.exe")))
+            .find(|p| !p.exists())
+            .ok_or("πάρα πολλά παλιά αρχεία")?;
+        std::fs::rename(&target, &old).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&new, &target).map_err(|e| e.to_string())
+}
+
+/// Delete old copies left by earlier updates (the ones no longer running).
+pub fn cleanup(dir: &Path) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            if name.starts_with("veloria.old") && name.ends_with(".exe") {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions() {
+        assert!(is_newer("v0.2.0", "0.1.9"));
+        assert!(is_newer("1.0", "0.9.9"));
+        assert!(!is_newer("v0.1.0", "0.1.0"));
+        assert!(!is_newer("garbage", "0.1.0"));
+        assert_eq!(parse_version("v1.2.3-beta"), Some((1, 2, 3)));
+    }
+
+    #[test]
+    fn stage_swaps_and_keeps_old() {
+        let dir = std::env::temp_dir().join(format!("veloria-stage-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("veloria.exe"), b"v1").unwrap();
+        stage(&dir, b"v2").unwrap();
+        assert_eq!(std::fs::read(dir.join("veloria.exe")).unwrap(), b"v2");
+        assert_eq!(std::fs::read(dir.join("veloria.old0.exe")).unwrap(), b"v1");
+        stage(&dir, b"v3").unwrap(); // cleanup removes old0 first (not running here)
+        assert_eq!(std::fs::read(dir.join("veloria.exe")).unwrap(), b"v3");
+        assert!(!dir.join("veloria.new.exe").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

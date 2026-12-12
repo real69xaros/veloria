@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Why browsers use so much memory | Example News</title></head>
+<body>
+<nav><a href="/">Home</a> <a href="/tech">Tech</a> <a href="/login">Log in</a></nav>
+<div class="ad-banner"><iframe src="about:blank" title="advertisement"></iframe> Buy now!</div>
+<main>
+  <article>
+    <h1>Why browsers use so much memory</h1>
+    <p class="byline">By Test Author</p>
+    <p>Modern browsers give every site its own process. This isolation keeps one crashing or malicious page away from the others, but every process carries its own copy of the rendering engine and the JavaScript runtime, and that adds up quickly once you have a few dozen tabs open.</p>
+    <p>Sites themselves have also grown. A typical news page now loads several megabytes of JavaScript, dozens of images and a handful of third-party trackers. All of that has to live in memory while the page is open, which is why a single heavy tab can easily take hundreds of megabytes.</p>
+    <p>Browsers fight back with tab discarding, memory compression and background throttling. Chrome calls it Memory Saver, Edge calls it sleeping tabs, and Firefox unloads tabs automatically when the system runs low on memory.</p>
+    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="chart">
+    <p>Blocking ads and trackers helps as well: the content that never loads never takes up memory. Reader modes go further still, keeping only the text and the images of the article itself.</p>
+  </article>
+</main>
+<aside class="sidebar"><h3>Trending</h3><ul><li>Story one</li><li>Story two</li></ul></aside>
+<footer>© Example News · Privacy · Cookies</footer>
+
+<script src="../ui/vendor/Readability.js"></script>
+<script>
+// Same extraction as EXTRACT_JS in src/reader.rs.
+window.__result = (() => {
+  try {
+    const article = new Readability(document.cloneNode(true)).parse();
+    if (!article || !article.content || (article.textContent || '').trim().length < 200) return null;
+    return JSON.stringify({
+      title: article.title || document.title || '',
+      byline: article.byline || '',
+      site: article.siteName || location.hostname,
+      lang: article.lang || document.documentElement.lang || '',
+      content: article.content,
+      url: location.href,
+    });
+  } catch (e) {
+    return 'ERROR ' + e;
+  }
+})();
+</script>
+</body>
+</html>

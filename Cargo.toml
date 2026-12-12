@@ -1,0 +1,33 @@
+[package]
+name = "veloria"
+version = "0.2.0"
+edition = "2024"
+
+[dependencies]
+adblock = "0.13.7"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sysinfo = "0.40.5"
+tao = "0.38.0"
+toml = "1.2.3"
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default", "gzip"] }
+url = "2.5.9"
+regex = "1"
+sha2 = "0.11"
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry", "Win32_UI_Shell", "Win32_Security", "Win32_UI_Shell_Common"] }
+windows-core = "0.62"
+wry = "0.58.2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind" # a failing background thread must not close the browser
+strip = true
+
+[build-dependencies]
+resvg = { version = "0.45", default-features = false }
+ico = "0.4"
+winresource = "0.1"

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<title>Διαχείριση εργασιών</title>
+<style id="theme">/*THEME*/</style>
+<style>
+  :root { --bad: #ff6b6b; --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+  .top, .card, table, .note { animation: rise 420ms var(--ease) backwards; }
+  .card:nth-child(2) { animation-delay: 50ms; } .card:nth-child(3) { animation-delay: 100ms; } .card:nth-child(4) { animation-delay: 150ms; }
+  table { animation-delay: 180ms; } .note { animation-delay: 240ms; }
+  tbody.first tr { animation: rise 360ms var(--ease) backwards; }
+  tr { transition: background-color 140ms ease; }
+  tbody tr:hover { background: var(--hover); }
+  .card { transition: transform 240ms var(--spring), box-shadow 240ms var(--ease); }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px #0003; }
+  .active .dot { animation: pulse 2s ease-in-out infinite; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 25%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition-duration: 1ms !important; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 24px 60px; }
+  .top .logo svg { width: 28px; height: 28px; display: block; }
+  .top { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; flex: 1; }
+  button { font: inherit; border-radius: 7px; padding: 5px 12px; border: 1px solid var(--line); background: var(--tab-hover); color: var(--fg); cursor: pointer;
+    transition: filter 120ms ease, transform 160ms var(--spring), opacity 160ms ease; }
+  button:active { transform: scale(.94); transition-duration: 60ms; }
+  button:hover { filter: brightness(1.15); }
+  button:disabled { opacity: .35; cursor: default; filter: none; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card .label { color: var(--muted); font-size: 12.5px; }
+  .card .value { font-size: 24px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 8px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--accent); transition: width 600ms var(--ease), background-color 300ms ease; }
+  .bar.hot span { background: var(--bad); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; background: var(--tab); }
+  tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th.num { text-align: right; }
+  .title { max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .url { color: var(--muted); font-size: 12px; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .active .dot { background: var(--live); } .hidden .dot { background: var(--accent); }
+  .suspended .dot { background: var(--sleep); } .discarded .dot { border: 1px solid var(--muted); }
+  .badges { color: var(--muted); display: inline-flex; gap: 4px; vertical-align: middle; }
+  .actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .note { color: var(--muted); font-size: 12.5px; margin-top: 12px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span class="logo"><!--LOGO--></span><h1>Διαχείριση εργασιών</h1><button id="close">Κλείσιμο (Esc)</button></div>
+  <div class="cards">
+    <div class="card"><div class="label">Veloria</div><div class="value" id="browser"></div><div class="sub" id="browser-sub"></div></div>
+    <div class="card"><div class="label">Μνήμη συστήματος</div><div class="value" id="sys"></div><div class="sub" id="sys-sub"></div><div class="bar" id="sys-bar"><span></span></div></div>
+    <div class="card"><div class="label">Καρτέλες</div><div class="value" id="tabs-count"></div><div class="sub" id="tabs-sub"></div></div>
+    <div class="card"><div class="label">Αποκλεισμένα</div><div class="value" id="blocked"></div><div class="sub" id="ab-sub"></div></div>
+  </div>
+  <table>
+    <thead><tr><th>Καρτέλα</th><th>Κατάσταση</th><th class="num">Μνήμη</th><th class="num">Αποκλεισμένα</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="note">Η μνήμη κάθε καρτέλας δεν περιλαμβάνει τη μνήμη που μοιράζονται όλες, όπως την κάρτα γραφικών και το δίκτυο.</p>
+</main>
+<script>/*ICONS*/</script>
+<script>
+  const send = msg => window.ipc.postMessage(JSON.stringify(msg));
+  const $ = id => document.getElementById(id);
+  const LABEL = { active: 'Ενεργό', hidden: 'Παρασκήνιο', suspended: 'Αναστολή', discarded: 'Εκτός μνήμης' };
+  const mb = v => v == null ? '' : (v >= 1024 ? (v / 1024).toFixed(2) + ' GB' : Math.round(v) + ' MB');
+
+  // Numbers glide to their new value instead of jumping.
+  const shown = {};
+  function tween(id, target, fmt) {
+    const el = $(id);
+    if (target == null) { el.textContent = ''; return; }
+    const from = shown[id];
+    if (from == null || matchMedia('(prefers-reduced-motion: reduce)').matches) { shown[id] = target; el.textContent = fmt(target); return; }
+    const start = performance.now();
+    cancelAnimationFrame(el._raf);
+    const step = now => {
+      const k = Math.min(1, (now - start) / 600), e = 1 - Math.pow(1 - k, 3);
+      shown[id] = from + (target - from) * e;
+      el.textContent = fmt(shown[id]);
+      if (k < 1) el._raf = requestAnimationFrame(step);
+    };
+    el._raf = requestAnimationFrame(step);
+  }
+  let firstUpdate = true;
+
+  window.update = d => {
+    tween('browser', d.total_mb, mb);
+    $('browser-sub').textContent = `Καρτέλες ${mb(d.tabs_mb)}, κοινή ${mb(d.other_mb)}`;
+    if (d.sys) {
+      tween('sys', d.sys.load, v => Math.round(v) + '%');
+      $('sys-sub').textContent = `Διαθέσιμη ${mb(d.sys.avail_mb)} από ${mb(d.sys.total_mb)}`;
+      const bar = $('sys-bar');
+      bar.querySelector('span').style.width = d.sys.load + '%';
+      bar.classList.toggle('hot', !!d.low_mem_pct && d.sys.load >= d.low_mem_pct);
+    }
+    const alive = d.tabs.filter(t => t.state !== 'discarded').length;
+    $('tabs-count').textContent = `${alive} / ${d.tabs.length}`;
+    $('tabs-sub').textContent = 'στη μνήμη / σύνολο';
+    $('blocked').textContent = d.tabs.reduce((s, t) => s + t.blocked, 0);
+    $('ab-sub').textContent = d.adblock;
+
+    const rows = $('rows');
+    rows.textContent = '';
+    rows.classList.toggle('first', firstUpdate);
+    firstUpdate = false;
+    for (const t of d.tabs) {
+      const tr = document.createElement('tr');
+      const badges = [t.pinned && ['pin', 'Καρφιτσωμένη'], t.audio && ['audio', 'Παίζει ήχο'], t.eco && ['bolt', 'Εξοικονόμηση ενέργειας'], t.trimmed && ['disk', 'Στον δίσκο']]
+        .filter(Boolean).map(([i, label]) => `<span title="${label}">${icon(i, 14)}</span>`).join('');
+      tr.innerHTML = `
+        <td><div class="title"></div><div class="url"></div></td>
+        <td><span class="state ${t.state}"><span class="dot"></span>${LABEL[t.state]}</span> <span class="badges">${badges}</span></td>
+        <td class="num">${t.state === 'discarded' ? '0 MB' : mb(t.mem_mb)}</td>
+        <td class="num">${t.blocked}</td>
+        <td><div class="actions">
+          <button data-cmd="switch">Άνοιγμα</button>
+          <button data-cmd="pin">${t.pinned ? 'Ξεκαρφίτσωμα' : 'Καρφίτσωμα'}</button>
+          <button data-cmd="discard" ${t.state === 'active' || t.state === 'discarded' ? 'disabled' : ''}>Αποδέσμευση</button>
+          <button data-cmd="close_tab" title="Κλείσιμο">${icon('close', 14)}</button>
+        </div></td>`;
+      tr.querySelector('.title').textContent = t.title || t.url;
+      tr.querySelector('.url').textContent = t.url;
+      tr.querySelectorAll('button').forEach(b => b.onclick = () => send({ cmd: b.dataset.cmd, id: t.id }));
+      rows.appendChild(tr);
+    }
+  };
+
+  $('close').onclick = () => send({ cmd: 'close' });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') send({ cmd: 'close' }); });
+  send({ cmd: 'tm_ready' });
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="{{LANG}}" data-theme="{{THEME}}">
+<head>
+<meta charset="utf-8">
+<!-- No scripts, frames or plugins from the article; images, video and fonts may load. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data: blob:; media-src *; font-src *; style-src 'unsafe-inline'">
+<base href="{{BASE}}">
+<title>{{TITLE}}</title>
+<style>
+  :root { --font: {{FONT_PX}}px; --width: {{WIDTH_CH}}ch; }
+  [data-theme="dark"]  { --bg: #1b1c1f; --fg: #e3e3e6; --muted: #9a9ca4; --link: #7db7ff; --rule: #ffffff1a; }
+  [data-theme="light"] { --bg: #ffffff; --fg: #1d1d1f; --muted: #6b6b70; --link: #0a5bd3; --rule: #0000001a; }
+  [data-theme="sepia"] { --bg: #f4ecd8; --fg: #3b2f22; --muted: #7a6a55; --link: #8a4b10; --rule: #3b2f2222; }
+  html { background: var(--bg); color: var(--fg); }
+  body {
+    margin: 0 auto; padding: 48px 24px 96px; max-width: var(--width);
+    font: var(--font)/1.65 Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  }
+  header { margin-bottom: 32px; padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
+  .site { font: 600 13px "Segoe UI", system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-size: 1.9em; line-height: 1.2; margin: 10px 0 0; }
+  .source { display: inline-block; margin-top: 12px; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--muted); word-break: break-all; }
+  a { color: var(--link); }
+  img, video, figure, picture { max-width: 100%; height: auto; }
+  figure { margin: 1.5em 0; }
+  figcaption { font-size: .8em; color: var(--muted); }
+  pre, code { font: .85em/1.5 Consolas, monospace; }
+  pre { overflow: auto; padding: 12px; border: 1px solid var(--rule); border-radius: 6px; }
+  blockquote { margin: 1.2em 0; padding-left: 1em; border-left: 3px solid var(--rule); color: var(--muted); }
+  table { border-collapse: collapse; max-width: 100%; display: block; overflow: auto; }
+  td, th { border: 1px solid var(--rule); padding: 4px 8px; }
+  hr { border: 0; border-top: 1px solid var(--rule); }
+</style>
+</head>
+<body>
+<header>
+  <div class="site">{{META}}</div>
+  <h1>{{TITLE}}</h1>
+  <a class="source" href="{{URL}}">{{URL}}</a>
+</header>
+<article>
+{{CONTENT}}
+</article>
+</body>
+</html>

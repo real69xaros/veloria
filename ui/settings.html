@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<title>Ρυθμίσεις</title>
+<style id="theme">/*THEME*/</style>
+<style>
+  * { box-sizing: border-box; }
+  :root { --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+  html { scroll-behavior: smooth; }
+  .theming, .theming * { transition: background-color 320ms ease, color 320ms ease, border-color 320ms ease !important; }
+  main > header, section { animation: rise 420ms var(--ease) backwards; }
+  section:nth-of-type(1) { animation-delay: 40ms; } section:nth-of-type(2) { animation-delay: 80ms; }
+  section:nth-of-type(3) { animation-delay: 120ms; } section:nth-of-type(4) { animation-delay: 160ms; }
+  section:nth-of-type(n+5) { animation-delay: 200ms; }
+  section.flash { animation: flash 900ms var(--ease); }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes flash { 30% { box-shadow: 0 0 0 2px var(--accent); } }
+  @keyframes pop { 40% { transform: scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; } html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 24px 120px; }
+  header { display: flex; align-items: center; gap: 12px; margin: 0 0 22px; }
+  header .logo svg { width: 34px; height: 34px; display: block; }
+  h1 { font-size: 22px; margin: 0; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 18px; margin-bottom: 16px; }
+  h2 { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 14px 0 4px; }
+  .row { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+  h2 + .row { border-top: 0; }
+  .row .text { flex: 1; }
+  .row .hint { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 1px; }
+  .tag.restart { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+  .tag.soon { background: #ffffff14; color: var(--muted); }
+  input[type=number], input[type=text], select, textarea {
+    background: var(--input); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+    font: inherit; padding: 6px 10px; outline: none;
+  }
+  input[type=number], input[type=text], select, textarea { transition: border-color 160ms ease, box-shadow 200ms var(--ease); }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  input[type=number] { width: 90px; }
+  input[type=text] { width: 300px; }
+  textarea { width: 100%; min-height: 80px; resize: vertical; margin: 4px 0 12px; }
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--hover); outline: 1px solid var(--line); border-radius: 11px; transition: background-color 200ms ease; cursor: pointer; }
+  .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 280ms var(--spring), width 160ms ease; box-shadow: 0 1px 3px #0004; }
+  .switch:active span::after { width: 20px; }
+  .switch input:checked:active + span::after { transform: translateX(14px); }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(18px); }
+  .switch input:disabled + span { opacity: .4; cursor: not-allowed; }
+  footer {
+    position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center;
+    justify-content: center; padding: 14px; background: color-mix(in srgb, var(--bg) 93%, transparent); border-top: 1px solid var(--line);
+  }
+  button { font: inherit; border-radius: 8px; padding: 8px 18px; border: 1px solid var(--line); background: var(--tab-hover); color: var(--fg); cursor: pointer;
+    transition: filter 120ms ease, transform 160ms var(--spring), background-color 160ms ease; }
+  button:active { transform: scale(.96); transition-duration: 60ms; }
+  button.saved { animation: pop 380ms var(--spring); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  button:hover { filter: brightness(1.12); }
+  #status { min-width: 260px; color: var(--muted); transition: opacity 200ms ease, transform 260ms var(--ease); }
+  #status.show { animation: rise 300ms var(--ease); }
+  #status.ok { color: var(--ok); } #status.warn { color: var(--warn); }
+  #themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0 4px; }
+  .theme { border: 2px solid var(--line); border-radius: 10px; padding: 0; overflow: hidden; text-align: left; background: none;
+    transition: transform 220ms var(--spring), border-color 200ms ease, box-shadow 220ms var(--ease); }
+  .theme:hover { transform: translateY(-3px); box-shadow: 0 8px 20px #0003; filter: none; }
+  .theme.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .theme .sw { display: flex; height: 44px; }
+  .theme .sw span { flex: 1; }
+  .theme .nm { padding: 6px 10px; font-size: 13px; }
+  .ext { animation: rise 300ms var(--ease) backwards; display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .ext img, .ext .noicon { width: 28px; height: 28px; flex: none; }
+  .ext .noicon { display: grid; place-items: center; color: var(--muted); }
+  .ext .text { flex: 1; min-width: 0; }
+  .ext button { padding: 5px 12px; }
+  nav { position: fixed; left: 16px; top: 28px; display: flex; flex-direction: column; gap: 2px; width: 170px; }
+  nav a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; transition: background-color 140ms ease, color 140ms ease, transform 200ms var(--ease); }
+  nav a.on { color: var(--fg); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  nav a:hover { transform: translateX(2px); }
+  nav a:hover { background: var(--hover); color: var(--fg); }
+  @media (max-width: 1150px) { nav { display: none; } }
+</style>
+<body>
+<nav>
+  <a href="#s-general">Γενικά</a><a href="#s-look">Εμφάνιση</a><a href="#s-privacy">Απόρρητο</a>
+  <a href="#s-ext">Επεκτάσεις</a><a href="#s-tabs">Καρτέλες</a><a href="#s-eff">Απόδοση</a>
+  <a href="#s-img">Εικόνες και video</a><a href="#s-adblock">Αποκλεισμός διαφημίσεων</a><a href="#s-reader">Ανάγνωση</a><a href="#s-exc">Εξαιρέσεις</a><a href="#s-about">Σχετικά</a>
+</nav>
+<main>
+  <header><span class="logo"><!--LOGO--></span><h1>Ρυθμίσεις</h1></header>
+
+  <section id="s-general">
+    <h2>Γενικά</h2>
+    <div class="row"><div class="text">Αρχική σελίδα</div>
+      <input type="text" data-key="home"></div>
+  </section>
+
+  <section id="s-look">
+    <h2>Εμφάνιση</h2>
+    <div class="row" style="display:block"><div class="text">Θέμα</div>
+      <div id="themes"></div></div>
+    <div class="row"><div class="text">Μπάρα σελιδοδεικτών<div class="hint">Ctrl+Shift+B. Εμφανίζεται όταν έχεις σελιδοδείκτες σε αυτήν.</div></div>
+      <label class="switch"><input type="checkbox" data-key="appearance.bookmarks_bar"><span></span></label></div>
+    <div class="row"><div class="text">Θέμα ιστοσελίδων<div class="hint">Τα sites που έχουν σκούρο θέμα το ακολουθούν.</div></div>
+      <select data-key="appearance.site_scheme"><option value="auto">Όπως το σύστημα</option><option value="dark">Σκούρο</option><option value="light">Ανοιχτό</option></select></div>
+  </section>
+
+  <section id="s-privacy">
+    <h2>Απόρρητο</h2>
+    <div class="row"><div class="text">Συνέχεια από εκεί που σταμάτησα<div class="hint">Ανοίγει τις καρτέλες της προηγούμενης φοράς.</div></div>
+      <label class="switch"><input type="checkbox" data-key="privacy.restore_tabs"><span></span></label></div>
+    <div class="row"><div class="text">Παραμονή σε σύνδεση<div class="hint">Κρατάει τις συνδέσεις στα sites μετά το κλείσιμο.</div></div>
+      <label class="switch"><input type="checkbox" data-key="privacy.keep_sessions"><span></span></label></div>
+    <div class="row"><div class="text">Αποθήκευση κωδικών και αυτόματη συμπλήρωση</div>
+      <label class="switch"><input type="checkbox" data-key="privacy.save_passwords"><span></span></label></div>
+    <div class="row"><div class="text">Ιστορικό<div class="hint">Για τις προτάσεις στη γραμμή διευθύνσεων. Shift+Delete σβήνει μια πρόταση.</div></div>
+      <label class="switch"><input type="checkbox" data-key="privacy.history"><span></span></label>
+      <button id="clear-history">Διαγραφή</button></div>
+  </section>
+
+  <section id="s-ext">
+    <h2>Επεκτάσεις</h2>
+    <div class="row"><div class="text">Προσθήκη από το Chrome Web Store<div class="hint">Επικόλλησε τη διεύθυνση της επέκτασης.</div></div></div>
+    <div class="row" style="border-top:0;padding-top:0"><input type="text" id="ext-input" placeholder="https://chromewebstore.google.com/detail/..." style="flex:1;width:auto">
+      <button id="ext-install" class="primary">Προσθήκη</button></div>
+    <div id="ext-status" class="hint" style="padding:0 0 8px"></div>
+    <div id="ext-list"></div>
+  </section>
+
+  <section id="s-tabs">
+    <h2>Καρτέλες</h2>
+    <div class="row"><div class="text">Σελίδα νέας καρτέλας<div class="hint">Το Ctrl+T ανοίγει αναζήτηση και τα πιο συχνά sites, αντί για την αρχική σελίδα.</div></div>
+      <label class="switch"><input type="checkbox" data-key="tabs.new_tab_page"><span></span></label></div>
+    <div class="row"><div class="text">Ανοιχτές καρτέλες στη μνήμη<div class="hint">Οι υπόλοιπες φορτώνουν ξανά όταν τις επιλέξεις.</div></div>
+      <input type="number" min="1" max="20" data-key="tabs.max_alive"></div>
+    <div class="row"><div class="text">Αναστολή ανενεργών καρτελών μετά από (δευτερόλεπτα)</div>
+      <input type="number" min="5" max="3600" data-key="tabs.suspend_after_secs"></div>
+    <div class="row"><div class="text">Αποδέσμευση ανενεργών καρτελών μετά από (λεπτά)</div>
+      <input type="number" min="1" max="1440" data-key="tabs.discard_after_mins"></div>
+    <div class="row"><div class="text">Εξαίρεση καρτελών που παίζουν ήχο</div>
+      <label class="switch"><input type="checkbox" data-key="tabs.keep_audio_tabs"><span></span></label></div>
+    <div class="row"><div class="text">Αποδέσμευση καρτελών όταν η μνήμη του συστήματος ξεπεράσει (%)<div class="hint">0 για απενεργοποίηση.</div></div>
+      <input type="number" min="0" max="98" data-key="tabs.low_memory_percent"></div>
+  </section>
+
+  <section id="s-eff">
+    <h2>Απόδοση</h2>
+    <div class="row"><div class="text">Εξοικονόμηση ενέργειας για καρτέλες στο παρασκήνιο</div>
+      <label class="switch"><input type="checkbox" data-key="efficiency.background_ecoqos"><span></span></label></div>
+    <div class="row"><div class="text">Μεταφορά καρτελών σε αναστολή στον δίσκο<div class="hint">Ελευθερώνει μνήμη. Η καρτέλα μπορεί να αργήσει λίγο όταν επιστρέψεις.</div></div>
+      <label class="switch"><input type="checkbox" data-key="efficiency.trim_suspended"><span></span></label></div>
+    <div class="row"><div class="text">Ένα process ανά site <span class="tag restart">απαιτεί επανεκκίνηση</span><div class="hint">Λιγότερη μνήμη όταν έχεις πολλές καρτέλες από το ίδιο site.</div></div>
+      <label class="switch"><input type="checkbox" data-key="advanced.process_per_site"><span></span></label></div>
+  </section>
+
+  <section id="s-img">
+    <h2>Εικόνες και video</h2>
+    <div class="row"><div class="text">Μικρότερες εικόνες</div>
+      <select data-key="images.mode"><option value="off">Ανενεργό</option><option value="light">Κανονικό</option><option value="aggressive">Μέγιστο</option></select></div>
+    <div class="row"><div class="text">Μέγιστο πλάτος εικόνας (Μέγιστο)</div>
+      <select data-key="images.max_px" data-type="number"><option>720</option><option>1080</option><option>1280</option><option>1440</option><option>1920</option><option>4096</option></select></div>
+    <div class="row"><div class="text">Φόρτωση εικόνων όταν φτάνεις σε αυτές</div>
+      <label class="switch"><input type="checkbox" data-key="images.lazy_load"><span></span></label></div>
+    <div class="row"><div class="text">Φόρτωση ενσωματωμένων περιεχομένων όταν φτάνεις σε αυτά</div>
+      <label class="switch"><input type="checkbox" data-key="scripts.lazy_iframes"><span></span></label></div>
+    <div class="row"><div class="text">Αποκλεισμός αυτόματης αναπαραγωγής <span class="tag restart">απαιτεί επανεκκίνηση</span></div>
+      <label class="switch"><input type="checkbox" data-key="video.block_autoplay"><span></span></label></div>
+    <div class="row"><div class="text">Παύση βίντεο χωρίς ήχο στο παρασκήνιο</div>
+      <label class="switch"><input type="checkbox" data-key="video.pause_hidden_media"><span></span></label></div>
+    <div class="row"><div class="text">Βελτιστοποίηση YouTube<div class="hint">Open YouTube Optimizer: H.264, έως 1080p. Περισσότερες επιλογές από το κουμπί κάτω δεξιά στο YouTube.</div></div>
+      <label class="switch"><input type="checkbox" data-key="scripts.youtube_optimizer"><span></span></label></div>
+  </section>
+
+  <section id="s-adblock">
+    <h2>Αποκλεισμός διαφημίσεων</h2>
+    <div class="row"><div class="text">Αποκλεισμός διαφημίσεων και trackers<div class="hint" id="ab-status"></div></div>
+      <label class="switch"><input type="checkbox" data-key="adblock.enabled"><span></span></label></div>
+    <div class="row"><div class="text">Λίστες uBlock Origin<div class="hint">Αφαιρούν και τις διαφημίσεις των βίντεο στο YouTube</div></div>
+      <label class="switch"><input type="checkbox" data-key="adblock.ublock"><span></span></label></div>
+    <div class="row"><div class="text">EasyList</div>
+      <label class="switch"><input type="checkbox" data-key="adblock.easylist"><span></span></label></div>
+    <div class="row"><div class="text">EasyPrivacy</div>
+      <label class="switch"><input type="checkbox" data-key="adblock.easyprivacy"><span></span></label></div>
+    <div class="row"><div class="text">Μηνύματα cookies</div>
+      <label class="switch"><input type="checkbox" data-key="adblock.cookie_notices"><span></span></label></div>
+    <div class="row"><div class="text">Απόκρυψη κενών διαφημίσεων</div>
+      <label class="switch"><input type="checkbox" data-key="adblock.cosmetic"><span></span></label></div>
+    <div class="row"><div class="text">Αφαίρεση παραθύρων συνομιλίας</div>
+      <label class="switch"><input type="checkbox" data-key="scripts.remove_chat_widgets"><span></span></label></div>
+    <div class="row"><div class="text">Ενημέρωση λιστών κάθε (μέρες)</div>
+      <input type="number" min="1" max="60" data-key="adblock.update_days"></div>
+  </section>
+
+  <section id="s-reader">
+    <h2>Ανάγνωση</h2>
+    <div class="row"><div class="text">Θέμα<div class="hint">F9 για ανάγνωση.</div></div>
+      <select data-key="reader.theme"><option value="dark">Σκούρο</option><option value="light">Ανοιχτό</option><option value="sepia">Sepia</option></select></div>
+    <div class="row"><div class="text">Μέγεθος γραμμάτων (px)</div>
+      <input type="number" min="12" max="40" data-key="reader.font_px"></div>
+    <div class="row"><div class="text">Πλάτος κειμένου (χαρακτήρες)</div>
+      <input type="number" min="40" max="140" data-key="reader.width_ch"></div>
+  </section>
+
+  <section id="s-exc">
+    <h2>Εξαιρέσεις</h2>
+    <div class="row" style="display:block"><div class="text">Sites χωρίς βελτιστοποιήσεις<div class="hint">Ένα ανά γραμμή, π.χ. instagram.com</div></div>
+      <textarea data-key="exceptions" data-type="lines" spellcheck="false"></textarea></div>
+  </section>
+
+  <section id="s-about">
+    <h2>Σχετικά</h2>
+    <div class="row"><div class="text">Veloria <span id="app-version"></span><div class="hint" id="update-status"></div></div>
+      <button id="update-btn">Έλεγχος για ενημερώσεις</button></div>
+    <div class="row"><div class="text">Αυτόματες ενημερώσεις<div class="hint">Κατεβαίνουν στο παρασκήνιο και εφαρμόζονται στην επόμενη εκκίνηση.</div></div>
+      <label class="switch"><input type="checkbox" data-key="updates.auto"><span></span></label></div>
+    <div class="row"><div class="text">Προεπιλεγμένος browser<div class="hint">Ανοίγει τις Ρυθμίσεις των Windows στο Veloria.</div></div>
+      <button id="default-btn">Ορισμός</button></div>
+    <div class="row" id="install-row" hidden><div class="text">Εγκατάσταση<div class="hint">Αυτό το αντίγραφο δεν είναι εγκατεστημένο. Η εγκατάσταση προσθέτει συντομεύσεις και ενημερώσεις.</div></div>
+      <button id="install-btn" class="primary">Εγκατάσταση</button></div>
+  </section>
+</main>
+<footer>
+  <span id="status"></span>
+  <button id="reset">Επαναφορά</button>
+  <button id="close">Κλείσιμο</button>
+  <button id="save" class="primary">Αποθήκευση</button>
+</footer>
+<script>/*ICONS*/</script>
+<script>
+  const send = msg => window.ipc.postMessage(JSON.stringify(msg));
+  const settings = structuredClone(window.__SETTINGS || {});
+  const get = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
+  const set = (obj, path, value) => {
+    const keys = path.split('.');
+    const last = keys.pop();
+    const target = keys.reduce((o, k) => (o[k] ??= {}), obj);
+    target[last] = value;
+  };
+
+  const ab = window.__ADBLOCK || {};
+  document.getElementById('ab-status').textContent =
+    ab.rules ? `${ab.rules.toLocaleString('el')} κανόνες` : (ab.status || '');
+
+  const fields = [...document.querySelectorAll('[data-key]')];
+  for (const el of fields) {
+    const value = get(settings, el.dataset.key);
+    if (el.type === 'checkbox') el.checked = !!value;
+    else if (el.dataset.type === 'lines') el.value = (value || []).join('\n');
+    else el.value = value ?? '';
+  }
+
+  function collect() {
+    const out = structuredClone(settings);
+    for (const el of fields) {
+      let value;
+      if (el.type === 'checkbox') value = el.checked;
+      else if (el.type === 'number' || el.dataset.type === 'number') value = Number(el.value) || 0;
+      else if (el.dataset.type === 'lines') value = el.value.split('\n').map(s => s.trim()).filter(Boolean);
+      else value = el.value;
+      set(out, el.dataset.key, value);
+    }
+    return out;
+  }
+
+  const status = document.getElementById('status');
+  window.saved = (ok, restartNeeded) => {
+    status.className = (!ok || restartNeeded ? 'warn' : 'ok');
+    status.offsetWidth; status.classList.add('show');
+    if (ok) { const b = document.getElementById('save'); b.classList.remove('saved'); b.offsetWidth; b.classList.add('saved'); }
+    status.textContent = !ok ? 'Σφάλμα αποθήκευσης'
+      : restartNeeded ? 'Αποθηκεύτηκε. Ορισμένες αλλαγές απαιτούν επανεκκίνηση.'
+      : 'Αποθηκεύτηκε';
+  };
+
+  // ----- themes: one card per theme, the choice is saved with the rest
+  const themes = document.getElementById('themes');
+  for (const t of window.__THEMES || []) {
+    const b = document.createElement('button');
+    b.className = 'theme' + (t.id === settings.appearance?.theme ? ' sel' : '');
+    b.innerHTML = '<div class="sw"></div><div class="nm"></div>';
+    for (const c of [t.colors[0], t.colors[3], t.colors[9]]) {
+      const s = document.createElement('span'); s.style.background = c; b.firstChild.appendChild(s);
+    }
+    b.querySelector('.nm').textContent = t.name;
+    b.style.background = t.colors[4]; b.style.color = t.colors[6];
+    b.onclick = () => {
+      settings.appearance = { ...(settings.appearance || {}), theme: t.id };
+      themes.querySelectorAll('.theme').forEach(x => x.classList.toggle('sel', x === b));
+      send({ cmd: 'preview_theme', theme: t.id });
+    };
+    themes.appendChild(b);
+  }
+  let themingTimer;
+  window.setTheme = css => {
+    document.documentElement.classList.add('theming');
+    document.getElementById('theme').textContent = css;
+    clearTimeout(themingTimer);
+    themingTimer = setTimeout(() => document.documentElement.classList.remove('theming'), 400);
+  };
+
+  document.getElementById('clear-history').onclick = () => {
+    if (confirm('Διαγραφή ιστορικού;')) send({ cmd: 'clear_history' });
+  };
+
+  // ----- extensions
+  const extStatus = document.getElementById('ext-status');
+  window.extUpdate = (list, msg) => {
+    if (msg != null) extStatus.textContent = msg;
+    const box = document.getElementById('ext-list');
+    box.textContent = '';
+    for (const x of list) {
+      const row = document.createElement('div');
+      row.className = 'ext';
+      row.innerHTML = (x.icon ? '<img>' : '<span class="noicon">' + icon('ext', 22) + '</span>') +
+        '<div class="text"><div class="nm"></div><div class="hint"></div></div>' +
+        '<button data-a="options">Ρυθμίσεις</button><label class="switch"><input type="checkbox"><span></span></label><button data-a="remove">Αφαίρεση</button>';
+      if (x.icon) row.querySelector('img').src = x.icon;
+      row.querySelector('.nm').textContent = x.name;
+      row.querySelector('.hint').textContent = `Έκδοση ${x.version || '?'}`;
+      row.querySelector('[data-a=options]').disabled = !x.options || !x.wv_id;
+      row.querySelector('[data-a=options]').onclick = () => send({ cmd: 'ext_options', id: x.wv_id });
+      const sw = row.querySelector('input');
+      sw.checked = x.enabled; sw.disabled = !x.wv_id;
+      sw.onchange = () => send({ cmd: 'ext_toggle', id: x.wv_id, on: sw.checked });
+      row.querySelector('[data-a=remove]').onclick = () => {
+        if (confirm(`Αφαίρεση του «${x.name}»;`)) send({ cmd: 'ext_remove', store_id: x.store_id });
+      };
+      document.getElementById('ext-list').appendChild(row);
+    }
+  };
+  extUpdate(window.__EXT || []);
+  document.getElementById('ext-install').onclick = () => {
+    const input = document.getElementById('ext-input');
+    send({ cmd: 'ext_install', input: input.value });
+    input.value = '';
+  };
+  // Jumping to a section scrolls smoothly and briefly outlines it.
+
+  // ----- about / updates
+  const app = window.__APP || {};
+  document.getElementById('app-version').textContent = app.version || '';
+  document.getElementById('install-row').hidden = !!app.installed;
+  const updateBtn = document.getElementById('update-btn');
+  window.onUpdate = status => {
+    const el = document.getElementById('update-status');
+    if (status && status.startsWith('ready:')) {
+      el.textContent = `Η έκδοση ${status.slice(6)} είναι έτοιμη.`;
+      updateBtn.textContent = 'Επανεκκίνηση';
+      updateBtn.classList.add('primary');
+      updateBtn.dataset.restart = '1';
+    } else {
+      el.textContent = status || '';
+    }
+  };
+  onUpdate(app.update);
+  updateBtn.addEventListener('click', () => send({ cmd: updateBtn.dataset.restart ? 'restart' : 'check_update' }));
+  document.getElementById('default-btn').addEventListener('click', () => send({ cmd: 'default_browser' }));
+  document.getElementById('install-btn').addEventListener('click', () => {
+    send({ cmd: 'install' });
+    document.getElementById('install-row').hidden = true;
+  });
+
+  function jump(id) {
+    const s = document.getElementById(id);
+    if (!s) return;
+    s.scrollIntoView({ block: 'start' });
+    s.classList.remove('flash'); s.offsetWidth; s.classList.add('flash');
+  }
+  window.goto = jump;
+  if (location.hash) jump(location.hash.slice(1));
+  for (const a of document.querySelectorAll('nav a')) {
+    a.addEventListener('click', e => { e.preventDefault(); jump(a.getAttribute('href').slice(1)); });
+  }
+  // The side menu follows the section on screen.
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id));
+    }
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('section[id]').forEach(s => spy.observe(s));
+
+  document.getElementById('save').onclick = () => send({ cmd: 'save', settings: collect() });
+  document.getElementById('close').onclick = () => send({ cmd: 'close' });
+  document.getElementById('reset').onclick = () => {
+    if (confirm('Επαναφορά ρυθμίσεων;')) send({ cmd: 'reset' });
+  };
+</script>
+</body>
+</html>
