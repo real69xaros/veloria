@@ -10,10 +10,8 @@ if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\Tem
 
 Push-Location $root
 try {
-  # cargo prints its progress on stderr; only the exit code matters.
-  $ErrorActionPreference = 'Continue'
-  cargo build --release 2>&1 | Out-Host
-  $ErrorActionPreference = 'Stop'
+  # cargo prints its progress on stderr; through cmd, Windows PowerShell does not treat that as an error.
+  cmd /c "cargo build --release 2>&1"
   if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 } finally { Pop-Location }
 

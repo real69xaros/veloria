@@ -58,6 +58,10 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Check, and when there is a newer release, download and stage it.
 pub fn check_and_stage() -> Result<Outcome, String> {
+    check_and_stage_into(install::VERSION, &install::install_dir())
+}
+
+fn check_and_stage_into(current: &str, dir: &Path) -> Result<Outcome, String> {
     let agent = agent();
     let text = agent
         .get(&format!("https://api.github.com/repos/{REPO}/releases/latest"))
@@ -69,7 +73,7 @@ pub fn check_and_stage() -> Result<Outcome, String> {
         .map_err(|e| e.to_string())?;
     let release: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let tag = release["tag_name"].as_str().unwrap_or_default().to_string();
-    if !is_newer(&tag, install::VERSION) {
+    if !is_newer(&tag, current) {
         return Ok(Outcome::Current);
     }
     let asset_url = |name: &str| {
@@ -102,7 +106,7 @@ pub fn check_and_stage() -> Result<Outcome, String> {
     if hex(&Sha256::digest(&bytes)) != expected {
         return Err("το αρχείο που κατέβηκε δεν ταιριάζει με το hash".into());
     }
-    stage(&install::install_dir(), &bytes)?;
+    stage(dir, &bytes)?;
     Ok(Outcome::Ready(tag.trim_start_matches(['v', 'V']).to_string()))
 }
 
@@ -161,6 +165,23 @@ mod tests {
         stage(&dir, b"v3").unwrap(); // cleanup removes old0 first (not running here)
         assert_eq!(std::fs::read(dir.join("veloria.exe")).unwrap(), b"v3");
         assert!(!dir.join("veloria.new.exe").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Against the real GitHub release: `cargo test -- --ignored live_release`.
+    #[test]
+    #[ignore]
+    fn live_release() {
+        let dir = std::env::temp_dir().join(format!("veloria-live-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("veloria.exe"), b"old").unwrap();
+        match check_and_stage_into("0.0.1", &dir).unwrap() {
+            Outcome::Ready(v) => println!("staged {v}"),
+            Outcome::Current => panic!("expected a newer release"),
+        }
+        assert!(std::fs::metadata(dir.join("veloria.exe")).unwrap().len() > 1_000_000);
+        assert!(matches!(check_and_stage_into(install::VERSION, &dir).unwrap(), Outcome::Current));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
