@@ -59,14 +59,17 @@
   dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--fg) !important; font-size: 14px !important; }
   /* New tab */
-  body.newtab main { max-width: 720px; padding-top: 14vh; }
+  body.newtab main { max-width: 720px; padding-top: 10vh; padding-bottom: 24px; }
   .nt-logo { display: flex; justify-content: center; margin-bottom: 22px; }
   .nt-logo svg { width: 64px; height: 64px; }
   #nt-search { display: block; width: 100%; height: 46px; border-radius: 23px; padding: 0 22px; font-size: 16px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin-top: 28px; }
   .tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; border-radius: 12px; cursor: pointer; text-align: center; animation: rise 300ms var(--ease) backwards; transition: background-color 120ms ease, transform 200ms var(--spring); }
   .tile:hover { background: var(--hover); transform: translateY(-2px); }
-  .tile .fav { width: 40px; height: 40px; border-radius: 12px; font-size: 17px; }
+  .tile .fav { width: 48px; height: 48px; border-radius: 14px; font-size: 18px; }
+  .tile .fav img { width: 28px; height: 28px; object-fit: contain; }
+  .tile .fav:has(img) { background: var(--card); box-shadow: 0 0 0 1px var(--line) inset; }
+  .tile .fav:has(img) b { display: none; }
   .tile span { font-size: 12.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nt-head { color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; margin: 28px 0 -16px 6px; }
 </style>
@@ -226,6 +229,13 @@
   }
 
   // ----- new tab
+  // The site's own icon: the one its pages announced, else its /favicon.ico.
+  const icoOf = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.origin + '/favicon.ico' : ''; } catch { return ''; } };
+  const tileIcon = t => {
+    const src = t.icon || icoOf(t.url);
+    const img = src ? `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : '';
+    return `<span class="fav">${img}<b>${esc((host(t.url) || '?')[0])}</b></span>`;
+  };
   function newtab() {
     document.body.classList.add('newtab');
     document.title = 'Νέα καρτέλα';
@@ -242,7 +252,13 @@
       list.forEach((t, i) => {
         const el = document.createElement('div');
         el.className = 'tile'; el.title = t.url; el.style.animationDelay = i * 25 + 'ms';
-        el.innerHTML = `${fav(t.url)}<span>${esc(t.title || host(t.url))}</span>`;
+        el.innerHTML = `${tileIcon(t)}<span>${esc(t.title || host(t.url))}</span>`;
+        // No icon (or a broken one): the site's first letter shows instead.
+        const img = el.querySelector('img');
+        if (img) img.onerror = () => {
+          if (t.icon && !img.dataset.retry && img.src !== icoOf(t.url)) { img.dataset.retry = 1; img.src = icoOf(t.url); }
+          else img.remove();
+        };
         el.addEventListener('mousedown', e => { if (e.button < 2) open(t.url, e); });
         g.appendChild(el);
       });
@@ -271,6 +287,8 @@
     themingTimer = setTimeout(() => document.documentElement.classList.remove('theming'), 400);
   };
   render();
+  // A new tab starts with the cursor in the address bar, ready to type.
+  if (page === 'newtab') send({ cmd: 'focus_url' });
 </script>
 </body>
 </html>

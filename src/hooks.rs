@@ -220,6 +220,23 @@ pub fn on_source_changed(webview: &ICoreWebView2, on_change: impl Fn(String) + '
     }
 }
 
+/// The address of the page's icon, whenever the page shows a new one.
+pub fn on_favicon(webview: &ICoreWebView2, on_change: impl Fn(String) + 'static) {
+    let Ok(w15) = webview.cast::<ICoreWebView2_15>() else { return };
+    let handler = webview2_com::FaviconChangedEventHandler::create(Box::new(move |sender, _| {
+        if let Some(w) = sender.and_then(|s| s.cast::<ICoreWebView2_15>().ok()) {
+            let mut uri = windows::core::PWSTR::null();
+            unsafe { w.FaviconUri(&mut uri)? };
+            on_change(webview2_com::take_pwstr(uri));
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe {
+        let _ = w15.add_FaviconChanged(&handler, &mut token);
+    }
+}
+
 /// Ctrl+wheel, Ctrl+plus/minus and our own changes to the page zoom.
 pub fn on_zoom(controller: &ICoreWebView2Controller, on_change: impl Fn(f64) + 'static) {
     let handler = webview2_com::ZoomFactorChangedEventHandler::create(Box::new(move |sender, _| {

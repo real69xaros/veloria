@@ -108,6 +108,8 @@ enum UserEvent {
     TabCrashed(u64),
     /// (tab, zoom factor) after Ctrl+wheel, Ctrl+plus/minus or our own change.
     Zoom(u64, f64),
+    /// (tab, address of the page's icon).
+    Favicon(u64, String),
     /// (tab, message) from one of the browser's own pages (ui/pages.html).
     Page(u64, String),
     Download(downloads::Event),
@@ -203,6 +205,8 @@ struct App {
     bookmark_bar: bool,
     /// Zoom per site (host -> factor), `zoom.json`.
     zooms: HashMap<String, f64>,
+    /// Site → address of its icon, for the new tab page.
+    favicons: HashMap<String, String>,
     /// Address bar suggestions last shown (for picking with the keyboard).
     suggestions: Vec<history::Suggestion>,
     extensions: Vec<extensions::Record>,
@@ -378,6 +382,10 @@ impl App {
         let p = self.proxy.clone();
         hooks::on_zoom(&view.controller(), move |z| {
             let _ = p.send_event(UserEvent::Zoom(id, z));
+        });
+        let p = self.proxy.clone();
+        hooks::on_favicon(&view.webview(), move |uri| {
+            let _ = p.send_event(UserEvent::Favicon(id, uri));
         });
         let p = self.proxy.clone();
         hooks::on_source_changed(&view.webview(), move |url| {
@@ -2048,6 +2056,7 @@ impl App {
             UserEvent::Page(id, body) => self.on_page_message(id, &body),
             UserEvent::Download(event) => self.on_download(event),
             UserEvent::Zoom(id, z) => self.on_zoom(id, z),
+            UserEvent::Favicon(id, uri) => self.on_favicon(id, uri),
             UserEvent::Chrome(body) => self.on_chrome_message(&body),
             UserEvent::Overlay(body) => self.on_overlay_message(&body),
             UserEvent::Popup(body) => self.on_popup_message(&body),
@@ -2072,6 +2081,8 @@ impl App {
                 }
             }
             UserEvent::ContentFocused => {
+                // The address bar keeps the chrome's focus otherwise, and stops following the page.
+                let _ = self.chrome.evaluate_script("window.contentFocused && contentFocused()");
                 self.hide_popup();
                 self.close_ext_popup();
             }
@@ -2319,6 +2330,7 @@ fn main() -> wry::Result<()> {
         downloads: downloads::Downloads::load(&data_dir),
         bookmark_bar: false,
         zooms: std::fs::read_to_string(data_dir.join("zoom.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
+        favicons: std::fs::read_to_string(data_dir.join("favicons.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
         extensions: extensions::load_registry(&data_dir).unwrap_or_default(),
         data_dir,
         settings,
@@ -2492,10 +2504,12 @@ impl App {
             }),
             "history" => json!({ "items": self.history.recent(query, 500) }),
             "downloads" => json!({ "items": self.downloads.items }),
-            _ => json!({
-                "top": self.history.top_sites(8),
-                "bookmarks": self.bookmarks.items.iter().filter(|b| b.bar).take(8).collect::<Vec<_>>(),
-            }),
+            _ => {
+                let icon = |url: &str| zoom_host(url).and_then(|h| self.favicons.get(&h).cloned());
+                let top: Vec<Value> = self.history.top_sites(8).iter().map(|s| json!({ "url": s.url, "title": s.title, "icon": icon(&s.url) })).collect();
+                let marks: Vec<Value> = self.bookmarks.items.iter().filter(|b| b.bar).take(8).map(|b| json!({ "url": b.url, "title": b.title, "icon": icon(&b.url) })).collect();
+                json!({ "top": top, "bookmarks": marks })
+            }
         }
     }
 
@@ -2577,6 +2591,11 @@ impl App {
                 }
             }
             "go" => self.navigate_tab(id, &text("url")),
+            "focus_url" => {
+                if self.active == Some(id) {
+                    self.focus_url();
+                }
+            }
             "page" => self.navigate_tab(id, &format!("veloria://{}", text("page"))),
             "bm_remove" => {
                 self.bookmarks.remove(num("id"));
@@ -2794,6 +2813,27 @@ fn zoom_host(url: &str) -> Option<String> {
 }
 
 impl App {
+    /// Remember the site's icon (not for private tabs), for the new tab page.
+    fn on_favicon(&mut self, id: u64, uri: String) {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
+        if tab.private || tab.internal || !uri.starts_with("http") || uri.len() > 2048 {
+            return;
+        }
+        let Some(host) = zoom_host(&tab.url) else { return };
+        if self.favicons.get(&host) == Some(&uri) {
+            return;
+        }
+        if self.favicons.len() >= 400 && !self.favicons.contains_key(&host) {
+            // Keep the file small: forget icons of sites that are no longer frequent.
+            let keep: std::collections::HashSet<String> = self.history.top_sites(50).iter().filter_map(|s| zoom_host(&s.url)).collect();
+            self.favicons.retain(|h, _| keep.contains(h));
+        }
+        self.favicons.insert(host, uri);
+        if let Ok(json) = serde_json::to_string(&self.favicons) {
+            let _ = std::fs::write(self.data_dir.join("favicons.json"), json);
+        }
+    }
+
     fn on_zoom(&mut self, id: u64, z: f64) {
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
         if (tab.zoom - z).abs() < 0.001 {

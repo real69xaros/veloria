@@ -247,6 +247,9 @@
   }
 
   let lastShown = null, lastShownId = null;
+  // The user is in the address bar. activeElement alone stays on it after a click into the page
+  // (another window), which kept the bar from following the page.
+  const editing = () => document.activeElement === url && document.hasFocus();
   window.render = s => {
     state = s;
     // FLIP: remember where every tab was before this update.
@@ -303,8 +306,10 @@
     const active = s.tabs.find(t => t.id === s.active);
     // Never overwrite what the user is typing.
     // The new tab page went somewhere: the empty, focused bar shows that address.
-    if (active && document.activeElement === url && !url.value && active.url && lastShown === '' && lastShownId === active.id) url.blur();
-    if (active && document.activeElement !== url) url.value = active.url;
+    if (active && editing() && !url.value && active.url && lastShown === '' && lastShownId === active.id) url.blur();
+    // Another tab: whatever was half-typed belongs to the old one.
+    if (active && editing() && lastShownId !== null && lastShownId !== active.id) { closeSuggest(); url.blur(); }
+    if (active && !editing()) url.value = active.url;
     lastShown = active ? active.url : null; lastShownId = active ? active.id : null;
     $('reader').classList.toggle('on', !!(active && active.reader));
     $('progress').classList.toggle('on', !!(active && active.loading));
@@ -367,7 +372,12 @@
   const rect = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.bottom, w: r.width }; };
   const rows = () => sugg ? sugg.items.length + 1 : 0; // + the search row
 
-  window.focusUrl = () => { url.focus(); url.select(); };
+  window.focusUrl = () => { url.focus(); url.select(); justFocused = false; };
+  // The page took the focus: leave the bar and show the page's address again.
+  window.contentFocused = () => {
+    if (document.activeElement === url) { closeSuggest(); url.blur(); }
+    if (state) render(state);
+  };
 
   function closeSuggest() {
     if (sugg) { sugg = null; sel = -1; send({ cmd: 'suggest_close' }); }
@@ -420,12 +430,12 @@
     }
   });
   // Select everything on the first click, but let later clicks place the caret.
-  url.addEventListener('mousedown', () => { justFocused = document.activeElement !== url; });
+  url.addEventListener('mousedown', () => { justFocused = !editing(); });
   url.addEventListener('mouseup', e => { if (justFocused) { e.preventDefault(); url.select(); justFocused = false; } });
   // The suggestions dropdown is built on demand: start it now, before the first key.
   url.addEventListener('focus', () => { typed = url.value; send({ cmd: 'url_focus' }); });
   url.addEventListener('blur', () => {
-    setTimeout(() => { if (document.activeElement !== url) { closeSuggest(); render(state); } }, 150);
+    setTimeout(() => { if (!editing()) { closeSuggest(); render(state); } }, 150);
   });
 
 
