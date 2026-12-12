@@ -471,7 +471,13 @@ impl App {
                 let finished = matches!(event, PageLoadEvent::Finished);
                 let _ = p2.send_event(UserEvent::Url(id, url, finished));
             })
-            .with_new_window_req_handler(move |url, _features| {
+            .with_new_window_req_handler(move |url, features| {
+                // A real pop-up (window.open with a size: sign-in, payment, chat windows) opens as its
+                // own window, so window.opener and window.close() work and the sign-in can finish.
+                // Plain links with target=_blank become tabs.
+                if features.size.is_some() {
+                    return NewWindowResponse::Allow;
+                }
                 let _ = p3.send_event(UserEvent::NewTab(url));
                 NewWindowResponse::Deny
             })
