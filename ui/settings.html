@@ -119,6 +119,16 @@
     <div class="row"><div class="text">Ιστορικό<div class="hint">Για τις προτάσεις στη γραμμή διευθύνσεων. Shift+Delete σβήνει μια πρόταση.</div></div>
       <label class="switch"><input type="checkbox" data-key="privacy.history"><span></span></label>
       <button id="clear-history">Διαγραφή</button></div>
+    <div class="row"><div class="text">Προστασία από παρακολούθηση<div class="hint">Η αυστηρή μπλοκάρει τα cookies και την αποθήκευση των trackers ανάμεσα σε sites. Αν κάποιο site χαλάσει, δοκίμασε την ισορροπημένη.</div></div>
+      <select data-key="privacy.tracking_prevention"><option value="strict">Αυστηρή</option><option value="balanced">Ισορροπημένη</option><option value="basic">Βασική</option><option value="off">Ανενεργή</option></select></div>
+    <div class="row"><div class="text">Αφαίρεση παραμέτρων παρακολούθησης<div class="hint">Σβήνει τα utm_, fbclid, gclid κ.λπ. από τις διευθύνσεις πριν φορτώσουν.</div></div>
+      <label class="switch"><input type="checkbox" data-key="privacy.strip_tracking"><span></span></label></div>
+    <div class="row"><div class="text">Global Privacy Control<div class="hint">Λέει στα sites να μην πουλάνε ή μοιράζονται τα δεδομένα σου.</div></div>
+      <label class="switch"><input type="checkbox" data-key="privacy.gpc"><span></span></label></div>
+    <div class="row"><div class="text">Απόκρυψη τοπικής IP στο WebRTC <span class="tag restart">απαιτεί επανεκκίνηση</span><div class="hint">Οι κλήσεις δουλεύουν κανονικά, τα sites βλέπουν μόνο τη δημόσια διεύθυνση.</div></div>
+      <label class="switch"><input type="checkbox" data-key="privacy.webrtc_protect"><span></span></label></div>
+    <div class="row"><div class="text">Microslop<div class="hint">Όπου μια σελίδα γράφει «Microsoft», βλέπεις «Microslop».</div></div>
+      <label class="switch"><input type="checkbox" data-key="scripts.microslop"><span></span></label></div>
   </section>
 
   <section id="s-ext">
@@ -186,6 +196,8 @@
       <label class="switch"><input type="checkbox" data-key="adblock.easyprivacy"><span></span></label></div>
     <div class="row"><div class="text">Μηνύματα cookies</div>
       <label class="switch"><input type="checkbox" data-key="adblock.cookie_notices"><span></span></label></div>
+    <div class="row"><div class="text">Επιπλέον λίστες trackers και κακόβουλων sites<div class="hint">Peter Lowe, uBlock Badware και αποκλεισμός πρόσβασης στο τοπικό δίκτυο.</div></div>
+      <label class="switch"><input type="checkbox" data-key="adblock.privacy_lists"><span></span></label></div>
     <div class="row"><div class="text">Απόκρυψη κενών διαφημίσεων</div>
       <label class="switch"><input type="checkbox" data-key="adblock.cosmetic"><span></span></label></div>
     <div class="row"><div class="text">Αφαίρεση παραθύρων συνομιλίας</div>

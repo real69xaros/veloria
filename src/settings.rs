@@ -115,6 +115,8 @@ pub struct ScriptSettings {
     pub lazy_iframes: bool,
     /// Open YouTube Optimizer (userscript) on YouTube: H.264, no animations, fewer timers.
     pub youtube_optimizer: bool,
+    /// Shows "Microslop" wherever a page says "Microsoft".
+    pub microslop: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,6 +133,10 @@ pub struct AdblockSettings {
     pub ublock: bool,
     /// Hide ad placeholders with the lists' element-hiding rules.
     pub cosmetic: bool,
+    /// More tracker and malware lists: Peter Lowe's servers, AdGuard Tracking
+    /// Protection, uBlock's Badware risks and its block of sites reaching into the
+    /// local network.
+    pub privacy_lists: bool,
     /// Download fresh lists after this many days.
     pub update_days: u32,
 }
@@ -190,7 +196,7 @@ impl Default for ImageSettings {
 
 impl Default for ScriptSettings {
     fn default() -> Self {
-        Self { remove_chat_widgets: true, lazy_iframes: true, youtube_optimizer: true }
+        Self { remove_chat_widgets: true, lazy_iframes: true, youtube_optimizer: true, microslop: true }
     }
 }
 
@@ -203,6 +209,7 @@ impl Default for AdblockSettings {
             cookie_notices: false,
             ublock: true,
             cosmetic: true,
+            privacy_lists: true,
             update_days: 4,
         }
     }
@@ -266,6 +273,9 @@ impl Settings {
         if !matches!(self.appearance.site_scheme.as_str(), "auto" | "dark" | "light") {
             self.appearance.site_scheme = "auto".into();
         }
+        if !matches!(self.privacy.tracking_prevention.as_str(), "strict" | "balanced" | "basic" | "off") {
+            self.privacy.tracking_prevention = "strict".into();
+        }
         self.exceptions = self
             .exceptions
             .iter()
@@ -287,6 +297,10 @@ impl Settings {
         });
         if self.advanced.process_per_site {
             args.push_str(" --process-per-site");
+        }
+        if self.privacy.webrtc_protect {
+            // WebRTC (calls, Meet) keeps working but shows sites only the public address.
+            args.push_str(" --force-webrtc-ip-handling-policy=default_public_interface_only");
         }
         args
     }
@@ -321,11 +335,28 @@ pub struct PrivacySettings {
     pub save_passwords: bool,
     /// Remember visited pages for the address bar's suggestions.
     pub history: bool,
+    /// Global Privacy Control: tell sites not to sell or share my data (Sec-GPC header).
+    pub gpc: bool,
+    /// Remove tracking parameters (utm_*, fbclid, gclid...) from addresses before loading them.
+    pub strip_tracking: bool,
+    /// WebView2 tracking prevention: "strict", "balanced", "basic" or "off".
+    pub tracking_prevention: String,
+    /// WebRTC does not reveal the local network addresses (needs a restart).
+    pub webrtc_protect: bool,
 }
 
 impl Default for PrivacySettings {
     fn default() -> Self {
-        Self { restore_tabs: true, keep_sessions: true, save_passwords: true, history: true }
+        Self {
+            restore_tabs: true,
+            keep_sessions: true,
+            save_passwords: true,
+            history: true,
+            gpc: true,
+            strip_tracking: true,
+            tracking_prevention: "strict".into(),
+            webrtc_protect: true,
+        }
     }
 }
 

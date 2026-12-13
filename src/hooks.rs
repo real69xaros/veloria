@@ -122,6 +122,46 @@ pub fn raise(hwnd: HWND) {
     }
 }
 
+/// Edge's tracking prevention for the view's profile (normal or private):
+/// "strict" also blocks most trackers' cookies and storage across sites.
+pub fn set_tracking_prevention(webview: &ICoreWebView2, level: &str) {
+    let level = match level {
+        "strict" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT,
+        "balanced" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED,
+        "basic" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC,
+        _ => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE,
+    };
+    unsafe {
+        if let Ok(p3) = webview
+            .cast::<ICoreWebView2_13>()
+            .and_then(|w| w.Profile())
+            .and_then(|p| p.cast::<ICoreWebView2Profile3>())
+        {
+            let _ = p3.SetPreferredTrackingPreventionLevel(level);
+        }
+    }
+}
+
+/// Main-frame navigations to an address with tracking parameters load the clean address instead.
+pub fn on_navigation_strip_tracking(webview: &ICoreWebView2) {
+    let handler = webview2_com::NavigationStartingEventHandler::create(Box::new(move |sender, args| {
+        let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+        let mut uri = windows::core::PWSTR::null();
+        unsafe { args.Uri(&mut uri)? };
+        if let Some(clean) = crate::privacy::clean_url(&webview2_com::take_pwstr(uri)) {
+            unsafe {
+                args.SetCancel(true)?;
+                sender.Navigate(&windows::core::HSTRING::from(clean))?;
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe {
+        let _ = webview.add_NavigationStarting(&handler, &mut token);
+    }
+}
+
 /// Profile-wide options: password/form autofill and what `prefers-color-scheme` sites see.
 pub fn apply_profile(webview: &ICoreWebView2, save_passwords: bool, site_scheme: &str) {
     unsafe {

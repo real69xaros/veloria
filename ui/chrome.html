@@ -379,7 +379,13 @@
   const rect = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.bottom, w: r.width }; };
   const rows = () => sugg ? sugg.items.length + 1 : 0; // + the search row
 
-  window.focusUrl = () => { url.focus(); url.select(); justFocused = false; };
+  // Asked more than once for a new tab (Ctrl+T, then the new tab page once it has loaded):
+  // if the bar already has the focus, leave what is typed alone instead of selecting it,
+  // where the next key would have replaced it.
+  window.focusUrl = () => {
+    if (editing()) return;
+    url.focus(); url.select(); justFocused = false;
+  };
   // The page took the focus: leave the bar and show the page's address again.
   window.contentFocused = () => {
     if (document.activeElement === url) { closeSuggest(); url.blur(); }
@@ -437,10 +443,19 @@
     }
   });
   // Select everything on the first click, but let later clicks place the caret.
+  // Also when the click brings the window back (the bar still held the focus inside it):
+  // the bar gets a focus event then, between mousedown and mouseup.
+  let focusedAt = 0;
   url.addEventListener('mousedown', () => { justFocused = !editing(); });
-  url.addEventListener('mouseup', e => { if (justFocused) { e.preventDefault(); url.select(); justFocused = false; } });
+  url.addEventListener('mouseup', e => {
+    if (justFocused || performance.now() - focusedAt < 400) {
+      // A drag on that first click keeps its own selection.
+      if (url.selectionStart === url.selectionEnd) { e.preventDefault(); url.select(); }
+      justFocused = false;
+    }
+  });
   // The suggestions dropdown is built on demand: start it now, before the first key.
-  url.addEventListener('focus', () => { typed = url.value; send({ cmd: 'url_focus' }); });
+  url.addEventListener('focus', () => { focusedAt = performance.now(); typed = url.value; send({ cmd: 'url_focus' }); });
   url.addEventListener('blur', () => {
     setTimeout(() => { if (!editing()) { closeSuggest(); render(state); } }, 150);
   });

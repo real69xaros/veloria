@@ -1,7 +1,55 @@
 // Featherweight page optimizations. Runs at document start in every frame.
-// window.__FW holds the user's settings (see src/settings.rs).
+// __FW holds the user's settings (see src/settings.rs). It is a local of the
+// wrapper main.rs puts around this file, so pages cannot read it.
 (() => {
-  const C = window.__FW || {};
+  const C = (typeof __FW === 'object' && __FW) || {};
+  const privacy = C.privacy || {};
+
+  // Global Privacy Control: the page can see "do not sell or share" too (the header is sent by the app).
+  if (privacy.gpc) {
+    try { Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true }); } catch {}
+  }
+
+  // "Microsoft" → "Microslop" in the page's text (not in what you type, nor in code).
+  if ((C.scripts || {}).microslop) {
+    const HAS = /microsoft/i;
+    const ALL = /microsoft/gi;
+    const swap = s => s.replace(ALL, m => (m === 'MICROSOFT' ? 'MICROSLOP' : m[0] === 'm' ? 'microslop' : 'Microslop'));
+    const SKIP = 'script,style,textarea,input,select,noscript,code,pre,[contenteditable=""],[contenteditable="true"]';
+    const okText = t => {
+      const p = t.parentElement;
+      return !!p && !p.closest(SKIP);
+    };
+    const fixText = t => { if (HAS.test(t.nodeValue) && okText(t)) t.nodeValue = swap(t.nodeValue); };
+    const fixTree = root => {
+      if (root.nodeType === 3) return fixText(root);
+      if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+      if (root.nodeType === 1 && root.closest(SKIP)) return;
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: t => (HAS.test(t.nodeValue) ? 1 : 3) });
+      const found = [];
+      while (walk.nextNode()) found.push(walk.currentNode);
+      found.forEach(fixText);
+    };
+    const fixTitle = () => { if (HAS.test(document.title)) document.title = swap(document.title); };
+    // Changes are gathered and handled once per frame.
+    let queue = new Set(), planned = false;
+    const flush = () => {
+      planned = false;
+      const nodes = queue; queue = new Set();
+      nodes.forEach(n => n.isConnected && fixTree(n));
+      fixTitle();
+    };
+    new MutationObserver(records => {
+      for (const r of records) {
+        if (r.type === 'characterData') { if (HAS.test(r.target.nodeValue)) queue.add(r.target); }
+        else r.addedNodes.forEach(n => queue.add(n));
+      }
+      if (queue.size && !planned) { planned = true; requestAnimationFrame(flush); }
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+    const first = () => { fixTree(document.documentElement || document); fixTitle(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', first, { once: true });
+    else first();
+  }
 
   // Mouse side buttons (4 = back, 5 = forward): WebView2 leaves them to the app.
   // Only the top page, so a click inside an iframe does not step twice.

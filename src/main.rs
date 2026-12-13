@@ -18,6 +18,7 @@ mod extensions;
 mod history;
 mod hooks;
 mod memory;
+mod privacy;
 mod procs;
 mod reader;
 mod install;
@@ -370,7 +371,8 @@ fn themes_json() -> Value {
 
 fn inject_script(settings: &Settings) -> String {
     let config = serde_json::to_string(settings).unwrap_or_else(|_| "{}".into());
-    let mut script = format!("window.__FW = {config};\n{INJECT_JS}");
+    // A local, not a window property: pages must not read the user's settings (or fingerprint them).
+    let mut script = format!("{{\nconst __FW = {config};\n{INJECT_JS}\n}}");
     if settings.scripts.youtube_optimizer {
         script.push('\n');
         script.push_str(&OYO_WRAPPER_JS.replace("/*OYO*/", OYO_JS));
@@ -413,6 +415,10 @@ impl App {
         hooks::on_zoom(&view.controller(), move |z| {
             let _ = p.send_event(UserEvent::Zoom(id, z));
         });
+        hooks::set_tracking_prevention(&view.webview(), &self.settings.privacy.tracking_prevention);
+        if self.settings.privacy.strip_tracking {
+            hooks::on_navigation_strip_tracking(&view.webview());
+        }
         let p = self.proxy.clone();
         hooks::on_favicon(&view.webview(), move |uri| {
             let _ = p.send_event(UserEvent::Favicon(id, uri));
@@ -457,6 +463,7 @@ impl App {
             json!({ "version": install::VERSION, "installed": install::is_installed_copy(), "update": self.update_status }),
         );
         let view = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_focused(false)
             .with_html(themed(SETTINGS_HTML, &self.settings.appearance.theme))
             .with_bounds(content_bounds(&self.window))
             .with_additional_browser_args(&self.env_args)
@@ -480,6 +487,7 @@ impl App {
         let (p1, p2, p3) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
         let nav_hooks = hooks.clone();
         let view = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_focused(false)
             .with_url(url)
             .with_bounds(content_bounds(&self.window))
             .with_additional_browser_args(&self.env_args)
@@ -512,6 +520,7 @@ impl App {
                 hooks,
                 self.settings.exceptions.clone(),
                 self.settings.adblock.cosmetic,
+                self.settings.privacy.gpc,
             );
         }
         Ok(view)
@@ -730,7 +739,11 @@ impl App {
             // Making a suspended WebView visible resumes it.
             let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Normal);
             let _ = view.set_visible(true);
-            let _ = view.focus();
+            // The new tab page leaves the focus in the address bar: taking it here
+            // made the bar let go of what was being typed.
+            if page_of(&tab.url) != Some("newtab") {
+                let _ = view.focus();
+            }
         }
         tab.state = TabState::Active;
         tab.last_active = Instant::now();
@@ -1081,6 +1094,7 @@ impl App {
             Overlay::TaskManager => TASKMGR_HTML,
         };
         let view = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_focused(false)
             .with_html(themed(html, &self.settings.appearance.theme))
             .with_bounds(content_bounds(&self.window))
             .with_additional_browser_args(&self.env_args)
@@ -1150,6 +1164,7 @@ impl App {
         }
         let proxy = self.proxy.clone();
         let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_focused(false)
             .with_html(themed(POPUP_HTML, &self.settings.appearance.theme))
             .with_bounds(Rect { position: LogicalPosition::new(0.0, chrome_h()).into(), size: LogicalSize::new(10.0, 10.0).into() })
             .with_visible(false)
@@ -1652,6 +1667,7 @@ impl App {
             || old.adblock.easyprivacy != self.settings.adblock.easyprivacy
             || old.adblock.cookie_notices != self.settings.adblock.cookie_notices
             || old.adblock.ublock != self.settings.adblock.ublock
+            || old.adblock.privacy_lists != self.settings.adblock.privacy_lists
         {
             self.start_filter_build();
         }
@@ -2538,6 +2554,7 @@ impl App {
         let proxy = self.proxy.clone();
         let init = format!("window.__PAGE = {}; window.__DATA = {};", json!(page), self.page_data(page, ""));
         let view = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_focused(false)
             .with_html(themed(PAGES_HTML, &self.settings.appearance.theme))
             .with_bounds(content_bounds(&self.window))
             .with_additional_browser_args(&self.env_args)

@@ -29,6 +29,11 @@ const LISTS: &[(&str, &str)] = &[
     ("ublock-quick-fixes", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt"),
     ("ublock-unbreak", "https://ublockorigin.github.io/uAssets/filters/unbreak.txt"),
     ("ublock-privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt"),
+    // More trackers, malware and scam sites, and public sites probing the local network.
+    // (AdGuard Tracking Protection was tried: 18 MB of rules, +26 MB RAM, mostly EasyPrivacy again.)
+    ("extra-peterlowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"),
+    ("extra-badware", "https://ublockorigin.github.io/uAssets/filters/badware.txt"),
+    ("extra-lan-block", "https://ublockorigin.github.io/uAssets/filters/lan-block.txt"),
 ];
 
 fn enabled_lists(cfg: &AdblockSettings) -> Vec<(&'static str, &'static str)> {
@@ -40,6 +45,7 @@ fn enabled_lists(cfg: &AdblockSettings) -> Vec<(&'static str, &'static str)> {
             "easyprivacy" => cfg.easyprivacy,
             "cookie_notices" => cfg.cookie_notices,
             name if name.starts_with("ublock") => cfg.ublock,
+            name if name.starts_with("extra-") => cfg.privacy_lists,
             _ => false,
         })
         .collect()
@@ -316,6 +322,7 @@ pub fn attach(
     hooks: &TabHooks,
     exceptions: Vec<String>,
     cosmetic: bool,
+    gpc: bool,
 ) -> windows::core::Result<()> {
     unsafe {
         // Frames in other processes (ad iframes) only report requests with the
@@ -350,6 +357,12 @@ pub fn attach(
         let uri = take_pwstr(uri);
         if !uri.starts_with("http") {
             return Ok(());
+        }
+        if gpc {
+            // Global Privacy Control: "do not sell or share my data" (legally binding in some places).
+            if let Ok(headers) = unsafe { request.Headers() } {
+                let _ = unsafe { headers.SetHeader(w!("Sec-GPC"), w!("1")) };
+            }
         }
         let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER;
         unsafe { args.ResourceContext(&mut context)? };
