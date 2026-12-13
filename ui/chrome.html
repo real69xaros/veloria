@@ -137,13 +137,18 @@
   .bm.drag { opacity: .4; }
   .bm.over { box-shadow: -2px 0 0 var(--accent); }
   #bmall { margin-left: auto; flex: none; color: var(--muted); }
+  /* Small notification in the toolbar, used only while a menu holds the popup. */
   #toast {
-    position: fixed; right: 92px; top: 44px; max-width: 46%; padding: 5px 12px; border-radius: 15px;
-    background: var(--warn); color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden;
-    text-overflow: ellipsis; pointer-events: none;
+    --k: var(--accent);
+    position: fixed; right: 92px; top: 43px; max-width: 46%; height: 30px; padding: 0 14px 0 10px; border-radius: 10px;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--tab-active); border: 1px solid var(--line); box-shadow: 0 4px 14px #0005;
+    color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
     opacity: 0; transform: translateY(-8px) scale(.96);
     transition: opacity var(--t) ease, transform var(--t-slow) var(--spring);
   }
+  #toast::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--k); box-shadow: 0 0 0 3px color-mix(in srgb, var(--k) 25%, transparent); }
+  #toast.ok { --k: var(--ok); } #toast.warn { --k: var(--sleep); } #toast.err { --k: var(--warn); }
   #toast.show { opacity: 1; transform: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pop { from { transform: scale(.4); opacity: 0; } }
@@ -350,10 +355,12 @@
   }
 
   let toastTimer;
-  window.toast = text => {
+  window.toast = t => {
     const el = $('toast');
-    el.textContent = text;
-    el.classList.remove('show'); el.offsetWidth;
+    if (typeof t === 'string') t = { text: t, kind: 'info' };
+    el.textContent = t.text;
+    el.className = t.kind || 'info';
+    el.offsetWidth;
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 4500);

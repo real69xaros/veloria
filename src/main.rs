@@ -138,6 +138,36 @@ enum PopupMode {
     Extensions,
     TabMenu,
     Downloads,
+    /// A notification card.
+    Toast,
+}
+
+/// A page or extension asks for a new window.
+/// - A real pop-up (window.open with a size: sign-in, payment, chat windows) and any window an
+///   extension opens (Bitwarden's passkey and unlock windows, `chrome-extension://…`) get their
+///   own window: window.opener and window.close() work, and extension pages, made for a small
+///   window, are drawn properly (as a tab they came out broken).
+/// - Plain links with target=_blank become tabs.
+fn new_window(proxy: &EventLoopProxy<UserEvent>, url: String, sized: bool) -> NewWindowResponse {
+    if sized || url.starts_with("chrome-extension://") {
+        return NewWindowResponse::Allow;
+    }
+    let _ = proxy.send_event(UserEvent::NewTab(url));
+    NewWindowResponse::Deny
+}
+
+/// The look of a notification, from its wording.
+fn toast_kind(text: &str) -> &'static str {
+    let t = text.to_lowercase();
+    if t.contains("απέτυχε") || t.contains("σφάλμα") {
+        "err"
+    } else if ["ολοκληρώθηκε", "προστέθηκε", "αφαιρέθηκε", "διαγράφηκε", "εγκαταστάθηκε", "κατέβηκε", "εισαγωγή από", "φορτώθηκε ξανά"].iter().any(|w| t.contains(w)) {
+        "ok"
+    } else if ["χαμηλή μνήμη", "ανενεργό", "δεν "].iter().any(|w| t.contains(w)) {
+        "warn"
+    } else {
+        "info"
+    }
 }
 
 struct Tab {
@@ -471,16 +501,7 @@ impl App {
                 let finished = matches!(event, PageLoadEvent::Finished);
                 let _ = p2.send_event(UserEvent::Url(id, url, finished));
             })
-            .with_new_window_req_handler(move |url, features| {
-                // A real pop-up (window.open with a size: sign-in, payment, chat windows) opens as its
-                // own window, so window.opener and window.close() work and the sign-in can finish.
-                // Plain links with target=_blank become tabs.
-                if features.size.is_some() {
-                    return NewWindowResponse::Allow;
-                }
-                let _ = p3.send_event(UserEvent::NewTab(url));
-                NewWindowResponse::Deny
-            })
+            .with_new_window_req_handler(move |url, features| new_window(&p3, url, features.size.is_some()))
             .build_as_child(&self.window)?;
         self.hook_view(&view, id);
         if self.settings.adblock.enabled {
@@ -988,9 +1009,27 @@ impl App {
         data
     }
 
-    fn toast(&self, text: &str) {
-        let text = serde_json::to_string(text).unwrap_or_default();
-        let _ = self.chrome.evaluate_script(&format!("window.toast && toast({text})"));
+    /// A notification card at the top right, over the page. While a menu or the
+    /// suggestions use the popup, it falls back to the small one in the toolbar.
+    fn toast(&mut self, text: &str) {
+        let kind = toast_kind(text);
+        if self.popup_mode.is_some_and(|m| m != PopupMode::Toast) || self.popup_show.as_ref().is_some_and(|(m, _)| *m != PopupMode::Toast) {
+            let arg = json!({ "text": text, "kind": kind });
+            let _ = self.chrome.evaluate_script(&format!("window.toast && toast({arg})"));
+            return;
+        }
+        self.popup_eval(format!("window.showToast && showToast({})", json!({ "text": text, "kind": kind })));
+        let (x, y, w) = self.toast_place();
+        self.show_popup_at(PopupMode::Toast, x, y, w, 84.0);
+    }
+
+    /// Left, top and width of the notification card.
+    fn toast_place(&self) -> (f64, f64, f64) {
+        let width = logical_size(&self.window).width;
+        let w = 380.0_f64.min(width - 16.0).max(200.0);
+        let top = if self.fullscreen { 8.0 } else { chrome_h() + 4.0 };
+        // Clear of the page's scrollbar.
+        ((width - w - 20.0).max(0.0), top, w)
     }
 
     /// Where pages go: under the bar, or the whole window in fullscreen.
@@ -1373,10 +1412,7 @@ impl App {
             })
             .with_additional_browser_args(&self.env_args)
             .with_browser_extensions_enabled(true)
-            .with_new_window_req_handler(move |url, _| {
-                let _ = proxy.send_event(UserEvent::NewTab(url));
-                NewWindowResponse::Deny
-            })
+            .with_new_window_req_handler(move |url, features| new_window(&proxy, url, features.size.is_some()))
             .build_as_child(&self.window);
         match view {
             Ok(view) => {
@@ -1879,6 +1915,20 @@ impl App {
         let text = |k: &str| msg.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         match text("cmd").as_str() {
             "popup_ready" => self.on_popup_ready(),
+            "toast_done" => {
+                if self.popup_mode == Some(PopupMode::Toast) {
+                    self.hide_popup();
+                }
+            }
+            "toast_size" => {
+                let h = msg.get("h").and_then(Value::as_f64).unwrap_or(0.0).clamp(60.0, 200.0);
+                if self.popup_mode == Some(PopupMode::Toast) {
+                    let (x, y, w) = self.toast_place();
+                    if let Some(popup) = &self.popup {
+                        let _ = popup.set_bounds(Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(w, h).into() });
+                    }
+                }
+            }
             "dl" => {
                 let id = msg.get("id").and_then(Value::as_u64).unwrap_or(0);
                 self.download_action(&text("a"), id);

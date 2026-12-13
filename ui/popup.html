@@ -44,6 +44,31 @@
   .row.off { opacity: .5; }
   .sep { height: 1px; background: var(--line); margin: 4px 6px; }
   .empty { padding: 10px; color: var(--muted); }
+  /* Notification card (top right, over the page) */
+  #box.toast {
+    --k: var(--accent);
+    position: relative; overflow: hidden; margin: 6px 8px 14px; padding: 12px 10px 13px 12px;
+    display: flex; align-items: flex-start; gap: 11px; border: 1px solid var(--line); border-radius: 14px;
+    background: color-mix(in srgb, var(--tab-active) 94%, var(--k));
+    box-shadow: 0 10px 28px #0007, 0 0 0 1px #ffffff08 inset;
+  }
+  #box.toast.ok { --k: var(--ok); } #box.toast.warn { --k: var(--sleep); } #box.toast.err { --k: var(--warn); }
+  #box.toast.enter { animation: slidein 340ms cubic-bezier(.34, 1.4, .64, 1); }
+  #box.toast.leave { animation: slideout 200ms var(--ease) forwards; }
+  .t-ico { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    color: var(--k); background: color-mix(in srgb, var(--k) 18%, transparent); }
+  .t-ico svg { width: 17px; height: 17px; }
+  .t-body { flex: 1; min-width: 0; padding-top: 1px; }
+  .t-title { font-weight: 600; font-size: 12px; letter-spacing: .02em; color: var(--k); margin-bottom: 2px; }
+  .t-text { font-size: 13.5px; line-height: 1.35; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
+  .t-x { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); cursor: pointer; margin: -2px -2px 0 0;
+    transition: background-color 120ms ease, color 120ms ease; }
+  .t-x:hover { background: var(--hover); color: var(--fg); }
+  .t-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--k); opacity: .75; transform-origin: left; }
+  @keyframes slidein { from { opacity: 0; transform: translateX(24px) scale(.97); } }
+  @keyframes slideout { to { opacity: 0; transform: translateX(18px) scale(.98); } }
+  @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) { #box.toast.enter, #box.toast.leave { animation: none; } }
 </style>
 </head>
 <body>
@@ -164,6 +189,50 @@
 
   window.setTheme = css => { document.getElementById('theme').textContent = css; };
   window.height = () => Math.ceil(box.getBoundingClientRect().height) + 2;
+
+  // ----- notifications: { text, kind: 'ok' | 'info' | 'warn' | 'err' }
+  const T_ICON = {
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 11v6"/><circle cx="12" cy="7.2" r=".6" fill="currentColor"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 6v8"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg>',
+    err: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  };
+  const T_TITLE = { ok: 'Έγινε', info: 'Veloria', warn: 'Προσοχή', err: 'Σφάλμα' };
+  const T_MS = 4800;
+  let tTimer, tLeft = T_MS, tStart = 0;
+  function toastClose() {
+    clearTimeout(tTimer);
+    if (shownKind !== 'toast') return;
+    box.classList.add('leave');
+    setTimeout(() => { if (box.classList.contains('leave')) send({ cmd: 'toast_done' }); }, 190);
+  }
+  function toastRun(ms) { tStart = Date.now(); tLeft = ms; clearTimeout(tTimer); tTimer = setTimeout(toastClose, ms); }
+  window.showToast = t => {
+    const kind = T_ICON[t.kind] ? t.kind : 'info';
+    const again = shownKind === 'toast' && !box.classList.contains('leave');
+    box.innerHTML = `<div class="t-ico">${T_ICON[kind]}</div><div class="t-body"><div class="t-title"></div><div class="t-text"></div></div><div class="t-x" title="Κλείσιμο"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg></div><div class="t-bar"></div>`;
+    box.querySelector('.t-title').textContent = T_TITLE[kind];
+    box.querySelector('.t-text').textContent = t.text;
+    box.querySelector('.t-x').onclick = toastClose;
+    if (again) { box.className = 'toast ' + kind; shownKind = 'toast'; } else enter('toast', true);
+    box.classList.add(kind);
+    const bar = box.querySelector('.t-bar');
+    bar.style.animation = `drain ${T_MS}ms linear forwards`;
+    toastRun(T_MS);
+    // Rust sizes the window to the card.
+    requestAnimationFrame(() => send({ cmd: 'toast_size', h: window.height() + 18 }));
+  };
+  // Hovering keeps it open.
+  box.addEventListener('mouseenter', () => {
+    if (shownKind !== 'toast') return;
+    clearTimeout(tTimer); tLeft -= Date.now() - tStart;
+    const bar = box.querySelector('.t-bar'); if (bar) bar.style.animationPlayState = 'paused';
+  });
+  box.addEventListener('mouseleave', () => {
+    if (shownKind !== 'toast' || box.classList.contains('leave')) return;
+    const bar = box.querySelector('.t-bar'); if (bar) bar.style.animationPlayState = 'running';
+    toastRun(Math.max(tLeft, 1200));
+  });
   send({ cmd: 'popup_ready' });
 </script>
 </body>
