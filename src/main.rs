@@ -2353,6 +2353,15 @@ fn main() -> wry::Result<()> {
         .build(&event_loop)
         .expect("could not create window");
 
+    // Before the browser starts their workers: extensions installed by an older
+    // version get the chrome.windows.create fix too (see ui/ext-shim.js).
+    let patched_extensions: Vec<String> = extensions::load_registry(&data_dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|record| record.enabled && extensions::patch_service_worker(&record.dir))
+        .filter_map(|record| record.wv_id)
+        .collect();
+
     let webview_dir = data_dir.join("webview");
     let mut ctx = WebContext::new(Some(webview_dir.clone()));
     let started_args = settings.browser_args();
@@ -2451,6 +2460,10 @@ fn main() -> wry::Result<()> {
             app.install_extension(store_id);
         }
     } else {
+        // Patched just now: their workers must be loaded again to run the fix.
+        for wv_id in &patched_extensions {
+            extensions::reload(&app.chrome.webview(), wv_id);
+        }
         let proxy = app.proxy.clone();
         extensions::list(&app.chrome.webview(), move |list| {
             let _ = proxy.send_event(UserEvent::ExtList(list));

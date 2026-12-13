@@ -145,6 +145,34 @@ fn icon_data_url(root: &Path, manifest: &Value) -> Option<String> {
     Some(format!("data:{mime};base64,{}", base64(&bytes)))
 }
 
+const SHIM: &str = include_str!("../ui/ext-shim.js");
+
+/// Put `ui/ext-shim.js` at the top of the extension's service worker, once
+/// (WebView2 runs unpacked extensions from their folder). Returns true when the
+/// file was changed: the browser keeps running its cached copy of the worker
+/// until the extension is turned off and on again (`reload`).
+pub fn patch_service_worker(dir: &Path) -> bool {
+    let Ok(raw) = std::fs::read_to_string(dir.join("manifest.json")) else { return false };
+    let Ok(manifest) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else { return false };
+    let Some(worker) = manifest.pointer("/background/service_worker").and_then(Value::as_str) else { return false };
+    let rel = worker.trim_start_matches("./").trim_start_matches('/');
+    if rel.contains("..") {
+        return false;
+    }
+    let path = dir.join(rel);
+    let Ok(code) = std::fs::read_to_string(&path) else { return false };
+    let mark = SHIM.lines().next().unwrap_or_default();
+    if code.trim_start_matches('\u{feff}').starts_with(mark) {
+        return false;
+    }
+    // An older shim (another version) is replaced, not stacked.
+    let body = match code.find("/* veloria-ext-shim v") {
+        Some(0) => code.split_once("\n/* end veloria-ext-shim */\n").map(|(_, rest)| rest).unwrap_or(&code),
+        _ => code.trim_start_matches('\u{feff}'),
+    };
+    std::fs::write(&path, format!("{SHIM}/* end veloria-ext-shim */\n{body}")).is_ok()
+}
+
 /// Download and unpack a store extension (runs on a background thread).
 pub fn download(data_dir: &Path, store_id: &str) -> Result<Record, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -182,6 +210,7 @@ pub fn download(data_dir: &Path, store_id: &str) -> Result<Record, String> {
 
     let raw = std::fs::read_to_string(dir.join("manifest.json")).map_err(|e| format!("manifest: {e}"))?;
     let manifest: Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|e| format!("manifest: {e}"))?;
+    patch_service_worker(&dir);
     let text = |ptr: &str| manifest.pointer(ptr).and_then(Value::as_str).map(str::to_string);
     let name = text("/name").map(|n| localized(&dir, &manifest, &n)).unwrap_or_else(|| store_id.to_string());
     Ok(Record {
@@ -262,6 +291,14 @@ pub fn list(webview: &ICoreWebView2, done: impl FnOnce(Vec<(String, String, bool
     if let (Err(_), Some(cb)) = (result, done.take()) {
         cb(Vec::new());
     }
+}
+
+/// Turn an extension off and on, so its service worker is loaded again from disk.
+/// Its stored data (accounts, settings) stays.
+pub fn reload(webview: &ICoreWebView2, wv_id: &str) {
+    let again = webview.clone();
+    let id = wv_id.to_string();
+    change(webview, wv_id, Some(false), move || change(&again, &id, Some(true), || {}));
 }
 
 /// Enable/disable (`Some(bool)`) or remove (`None`) an extension by WebView2 id.
