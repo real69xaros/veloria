@@ -56,6 +56,7 @@ const SETTINGS_HTML: &str = include_str!("../ui/settings.html");
 const PAGES_HTML: &str = include_str!("../ui/pages.html");
 const TASKMGR_HTML: &str = include_str!("../ui/taskmgr.html");
 const INJECT_JS: &str = include_str!("../ui/inject.js");
+const EXT_POPUP_JS: &str = include_str!("../ui/ext-popup.js");
 const OYO_WRAPPER_JS: &str = include_str!("../ui/oyo-wrapper.js");
 const OYO_JS: &str = include_str!("../ui/vendor/oyo.user.js");
 const POPUP_HTML: &str = include_str!("../ui/popup.html");
@@ -1419,8 +1420,11 @@ impl App {
         let size = logical_size(&self.window);
         let (w, h) = (380.0_f64.min(size.width), 600.0_f64.min(size.height - chrome_h()));
         let proxy = self.proxy.clone();
+        let active_url = self.active.and_then(|id| self.index_of(id)).map(|i| self.tabs[i].url.clone()).unwrap_or_default();
+        let active_tab_script = format!("{{\nconst __ACTIVE = {};\n{EXT_POPUP_JS}\n}}", serde_json::to_string(&active_url).unwrap_or_default());
         let view = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_url(&url)
+            .with_initialization_script(&active_tab_script)
             .with_bounds(Rect {
                 position: LogicalPosition::new((size.width - w - 8.0).max(0.0), chrome_h()).into(),
                 size: LogicalSize::new(w, h).into(),
