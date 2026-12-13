@@ -23,8 +23,14 @@ pub enum Outcome {
 }
 
 fn agent() -> ureq::Agent {
+    agent_with(10)
+}
+
+fn agent_with(max_redirects: u32) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(120)))
+        .max_redirects(max_redirects)
+        .max_redirects_will_error(false)
         .user_agent(concat!("Veloria/", env!("CARGO_PKG_VERSION")))
         .tls_config(
             ureq::tls::TlsConfig::builder()
@@ -61,9 +67,30 @@ pub fn check_and_stage() -> Result<Outcome, String> {
     check_and_stage_into(install::VERSION, &install::install_dir())
 }
 
-fn check_and_stage_into(current: &str, dir: &Path) -> Result<Outcome, String> {
-    let agent = agent();
-    let text = agent
+/// The tag of the latest release, from the releases page's redirect
+/// (`/releases/latest` → `/releases/tag/v1.2.3`). Unlike api.github.com it has
+/// no 60-requests-an-hour limit per address.
+fn latest_tag_from_page() -> Result<String, String> {
+    let response = agent_with(0)
+        .get(&format!("https://github.com/{REPO}/releases/latest"))
+        .call()
+        .map_err(|e| e.to_string())?;
+    let location = response
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| format!("http status: {}", response.status()))?;
+    tag_from_location(location).ok_or_else(|| format!("unexpected redirect: {location}"))
+}
+
+fn tag_from_location(location: &str) -> Option<String> {
+    let tag = location.split("/releases/tag/").nth(1)?.split(['?', '#']).next()?;
+    parse_version(tag).map(|_| tag.to_string())
+}
+
+/// The same from the API (the fallback).
+fn latest_tag_from_api() -> Result<String, String> {
+    let text = agent()
         .get(&format!("https://api.github.com/repos/{REPO}/releases/latest"))
         .header("Accept", "application/vnd.github+json")
         .call()
@@ -72,20 +99,22 @@ fn check_and_stage_into(current: &str, dir: &Path) -> Result<Outcome, String> {
         .read_to_string()
         .map_err(|e| e.to_string())?;
     let release: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    let tag = release["tag_name"].as_str().unwrap_or_default().to_string();
+    release["tag_name"].as_str().filter(|t| parse_version(t).is_some()).map(str::to_string).ok_or_else(|| "no tag".into())
+}
+
+fn latest_tag() -> Result<String, String> {
+    latest_tag_from_page().or_else(|page_err| latest_tag_from_api().map_err(|api_err| format!("{page_err}; api: {api_err}")))
+}
+
+fn check_and_stage_into(current: &str, dir: &Path) -> Result<Outcome, String> {
+    let agent = agent();
+    let tag = latest_tag()?;
     if !is_newer(&tag, current) {
         return Ok(Outcome::Current);
     }
-    let asset_url = |name: &str| {
-        release["assets"].as_array().and_then(|a| {
-            a.iter()
-                .find(|x| x["name"].as_str() == Some(name))
-                .and_then(|x| x["browser_download_url"].as_str())
-                .map(str::to_string)
-        })
-    };
-    let exe_url = asset_url(ASSET).ok_or("η έκδοση δεν έχει αρχείο εγκατάστασης")?;
-    let sum_url = asset_url(&format!("{ASSET}.sha256")).ok_or("η έκδοση δεν έχει hash")?;
+    // Both files of that one release (not "latest", which could move in between).
+    let exe_url = format!("https://github.com/{REPO}/releases/download/{tag}/{ASSET}");
+    let sum_url = format!("{exe_url}.sha256");
     let expected = agent
         .get(&sum_url)
         .call()
@@ -151,6 +180,24 @@ mod tests {
         assert!(!is_newer("v0.1.0", "0.1.0"));
         assert!(!is_newer("garbage", "0.1.0"));
         assert_eq!(parse_version("v1.2.3-beta"), Some((1, 2, 3)));
+    }
+
+    #[test]
+    fn tag_from_redirect() {
+        assert_eq!(tag_from_location("https://github.com/a/b/releases/tag/v0.2.2").as_deref(), Some("v0.2.2"));
+        assert_eq!(tag_from_location("/a/b/releases/tag/v1.0?x=1").as_deref(), Some("v1.0"));
+        // No release yet: GitHub sends the releases list instead.
+        assert_eq!(tag_from_location("https://github.com/a/b/releases"), None);
+        assert_eq!(tag_from_location("https://github.com/a/b/releases/tag/nightly"), None);
+    }
+
+    /// The redirect lookup alone, against the real repository.
+    #[test]
+    #[ignore]
+    fn live_tag_from_page() {
+        let tag = latest_tag_from_page().unwrap();
+        println!("latest from page: {tag}");
+        assert!(parse_version(&tag).is_some());
     }
 
     #[test]
