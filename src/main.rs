@@ -16,11 +16,25 @@ mod bookmarks;
 mod downloads;
 mod extensions;
 mod history;
+#[cfg(windows)]
 mod hooks;
+#[cfg(target_os = "linux")]
+#[path = "linux/hooks.rs"]
+mod hooks;
+mod keys;
 mod memory;
+mod platform;
 mod privacy;
+#[cfg(windows)]
+mod procs;
+#[cfg(target_os = "linux")]
+#[path = "linux/procs.rs"]
 mod procs;
 mod reader;
+#[cfg(windows)]
+mod install;
+#[cfg(target_os = "linux")]
+#[path = "linux/install.rs"]
 mod install;
 mod settings;
 mod ubo;
@@ -30,6 +44,7 @@ use adblock::{SharedBlocker, TabHooks};
 use serde::Serialize;
 use serde_json::{Value, json};
 use settings::{Settings, THEMES, theme_css};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -38,14 +53,21 @@ use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::{Window, WindowBuilder};
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_3, ICoreWebView2_8};
+#[cfg(windows)]
 use webview2_com::TrySuspendCompletedHandler;
+#[cfg(windows)]
 use windows::core::{BOOL, Interface};
+use platform::{BuildChild, MemoryUsageLevel};
+#[cfg(target_os = "linux")]
+use platform::{BuilderShim, ViewShim};
 use wry::http::Request;
-use wry::{
-    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
-    WebViewBuilderExtWindows, WebViewExtWindows,
-};
+use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
+#[cfg(windows)]
+use wry::{WebViewBuilderExtWindows, WebViewExtWindows};
+#[cfg(target_os = "linux")]
+use wry::WebViewExtUnix;
 
 /// Height of the tab strip + toolbar, in logical pixels (must match ui/chrome.html).
 const CHROME_H: f64 = 78.0;
@@ -92,6 +114,7 @@ enum UserEvent {
     Fullscreen(u64, bool),
     /// (tab, address) also for same-document navigations
     Source(u64, String),
+    #[cfg_attr(not(windows), allow(dead_code))]
     ExtDownloaded(Result<extensions::Record, String>),
     /// (store id, WebView2 id or error)
     ExtAdded(String, Result<String, String>),
@@ -381,6 +404,19 @@ fn inject_script(settings: &Settings) -> String {
     script
 }
 
+#[cfg(target_os = "linux")]
+fn playing_audio(view: &WebView) -> bool {
+    use webkit2gtk::WebViewExt;
+    view.webview().is_playing_audio()
+}
+
+/// WebKitGTK cannot freeze a page: the tab stays as it is until it is discarded.
+#[cfg(target_os = "linux")]
+fn try_suspend(_view: &WebView, proxy: &EventLoopProxy<UserEvent>, id: u64) {
+    let _ = proxy.send_event(UserEvent::Suspended(id, false));
+}
+
+#[cfg(windows)]
 fn playing_audio(view: &WebView) -> bool {
     let Ok(wv) = view.webview().cast::<ICoreWebView2_8>() else {
         return false;
@@ -389,6 +425,7 @@ fn playing_audio(view: &WebView) -> bool {
     unsafe { wv.IsDocumentPlayingAudio(&mut playing).is_ok() && playing.as_bool() }
 }
 
+#[cfg(windows)]
 fn try_suspend(view: &WebView, proxy: &EventLoopProxy<UserEvent>, id: u64) {
     let Ok(wv) = view.webview().cast::<ICoreWebView2_3>() else {
         let _ = proxy.send_event(UserEvent::Suspended(id, false));
@@ -473,7 +510,7 @@ impl App {
             .with_ipc_handler(move |req: Request<String>| {
                 let _ = proxy.send_event(UserEvent::Overlay(req.into_body()));
             })
-            .build_as_child(&self.window)?;
+            .build_child(&self.window)?;
         self.hook_view(&view, id);
         Ok(view)
     }
@@ -511,7 +548,7 @@ impl App {
                 let _ = p2.send_event(UserEvent::Url(id, url, finished));
             })
             .with_new_window_req_handler(move |url, features| new_window(&p3, url, features.size.is_some()))
-            .build_as_child(&self.window)?;
+            .build_child(&self.window)?;
         self.hook_view(&view, id);
         if self.settings.adblock.enabled {
             let _ = adblock::attach(
@@ -663,7 +700,7 @@ impl App {
                 self.pulse_until = None;
                 if !self.minimized {
                     if let Some(view) = self.active_view() {
-                        let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Normal);
+                        let _ = view.set_memory_usage_level(MemoryUsageLevel::Normal);
                     }
                 }
             }
@@ -674,7 +711,7 @@ impl App {
         }
         self.last_memory_pulse = now;
         if let Some(view) = self.active_view() {
-            let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+            let _ = view.set_memory_usage_level(MemoryUsageLevel::Low);
             self.pulse_until = Some(now + MEMORY_PULSE_LENGTH);
         }
     }
@@ -686,7 +723,7 @@ impl App {
             return;
         }
         self.minimized = minimized;
-        let level = if minimized { wry::MemoryUsageLevel::Low } else { wry::MemoryUsageLevel::Normal };
+        let level = if minimized { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal };
         if let Some(view) = self.active_view() {
             let _ = view.set_memory_usage_level(level);
         }
@@ -697,7 +734,7 @@ impl App {
             if let Some(view) = &tab.view {
                 let _ = view.set_visible(false);
                 // Background tabs give memory back right away, not only once suspended.
-                let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+                let _ = view.set_memory_usage_level(MemoryUsageLevel::Low);
                 tab.state = TabState::Hidden;
             }
             tab.hidden_since = Instant::now();
@@ -738,7 +775,7 @@ impl App {
         let tab = &mut self.tabs[index];
         if let Some(view) = &tab.view {
             // Making a suspended WebView visible resumes it.
-            let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Normal);
+            let _ = view.set_memory_usage_level(MemoryUsageLevel::Normal);
             let _ = view.set_visible(true);
             // The new tab page leaves the focus in the address bar: taking it here
             // made the bar let go of what was being typed.
@@ -1103,7 +1140,7 @@ impl App {
             .with_ipc_handler(move |req: Request<String>| {
                 let _ = proxy.send_event(UserEvent::Overlay(req.into_body()));
             })
-            .build_as_child(&self.window);
+            .build_child(&self.window);
         match view {
             Ok(view) => {
                 if let Some(v) = self.active_view() {
@@ -1175,10 +1212,10 @@ impl App {
             .with_ipc_handler(move |req: Request<String>| {
                 let _ = proxy.send_event(UserEvent::Popup(req.into_body()));
             })
-            .build_as_child(&self.window);
+            .build_child(&self.window);
         match built {
             Ok(view) => {
-                let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+                let _ = view.set_memory_usage_level(MemoryUsageLevel::Low);
                 self.popup = Some(view);
                 self.popup_ready = false;
             }
@@ -1432,7 +1469,7 @@ impl App {
             .with_additional_browser_args(&self.env_args)
             .with_browser_extensions_enabled(true)
             .with_new_window_req_handler(move |url, features| new_window(&proxy, url, features.size.is_some()))
-            .build_as_child(&self.window);
+            .build_child(&self.window);
         match view {
             Ok(view) => {
                 let _ = view.focus();
@@ -1457,19 +1494,30 @@ impl App {
     }
 
     fn install_extension(&mut self, input: &str) {
-        let Some(store_id) = extensions::parse_store_id(input) else {
-            self.push_extensions(Some("Μη έγκυρη διεύθυνση επέκτασης"));
+        #[cfg(target_os = "linux")]
+        {
+            let _ = input;
+            let text = "Οι επεκτάσεις Chrome δεν υποστηρίζονται στο Linux (μηχανή WebKitGTK)";
+            self.push_extensions(Some(text));
+            self.toast(text);
             return;
-        };
-        let text = format!("Λήψη επέκτασης {store_id}");
-        self.push_extensions(Some(&text));
-        self.toast(&text);
-        let proxy = self.proxy.clone();
-        let data_dir = self.data_dir.clone();
-        std::thread::spawn(move || {
-            let result = extensions::download(&data_dir, &store_id);
-            let _ = proxy.send_event(UserEvent::ExtDownloaded(result));
-        });
+        }
+        #[cfg(windows)]
+        {
+            let Some(store_id) = extensions::parse_store_id(input) else {
+                self.push_extensions(Some("Μη έγκυρη διεύθυνση επέκτασης"));
+                return;
+            };
+            let text = format!("Λήψη επέκτασης {store_id}");
+            self.push_extensions(Some(&text));
+            self.toast(&text);
+            let proxy = self.proxy.clone();
+            let data_dir = self.data_dir.clone();
+            std::thread::spawn(move || {
+                let result = extensions::download(&data_dir, &store_id);
+                let _ = proxy.send_event(UserEvent::ExtDownloaded(result));
+            });
+        }
     }
 
     fn add_extension_to_profile(&self, record: &extensions::Record) {
@@ -1611,6 +1659,9 @@ impl App {
         match result {
             Ok(None) => {} // cached engine is current
             Ok(Some(built)) => {
+                // Linux: the lists' WebKit rules changed with them.
+                #[cfg(target_os = "linux")]
+                adblock::rules_changed();
                 if self.blocker.borrow_mut().load(&built) {
                     self.adblock_status = built.summary;
                 } else {
@@ -2044,9 +2095,15 @@ impl App {
                 Err(e) => self.toast(&format!("Η εγκατάσταση απέτυχε: {e}")),
             },
             "default_browser" => {
+                #[cfg(windows)]
                 let _ = std::process::Command::new("explorer")
                     .arg("ms-settings:defaultapps?registeredAppUser=Veloria")
                     .spawn();
+                #[cfg(target_os = "linux")]
+                match install::make_default() {
+                    Ok(()) => self.toast("Το Veloria είναι πλέον ο προεπιλεγμένος browser"),
+                    Err(e) => self.toast(&format!("Δεν έγινε προεπιλογή: {e}")),
+                }
             }
             "switch" => {
                 if let Some(id) = id {
@@ -2296,6 +2353,21 @@ impl App {
 /// Where settings, filter lists and the WebView2 profile live.
 /// `FW_DATA_DIR` overrides it (tests use their own folder, so they never
 /// touch the WebView2 processes of a browser that is already open).
+#[cfg(target_os = "linux")]
+fn data_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("FW_DATA_DIR") {
+        return PathBuf::from(dir);
+    }
+    // ~/.local/share/veloria
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("veloria")
+}
+
+#[cfg(windows)]
 fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("FW_DATA_DIR") {
         return PathBuf::from(dir);
@@ -2323,7 +2395,15 @@ fn data_dir() -> PathBuf {
     dir
 }
 
+/// The logo, drawn by build.rs from assets/logo.svg (256×256 RGBA).
+#[cfg(target_os = "linux")]
+fn app_icon() -> Option<tao::window::Icon> {
+    let rgba = include_bytes!(concat!(env!("OUT_DIR"), "/logo256.rgba"));
+    tao::window::Icon::from_rgba(rgba.to_vec(), 256, 256).ok()
+}
+
 /// The logo, from the icon resource that build.rs puts in the exe.
+#[cfg(windows)]
 fn app_icon() -> Option<tao::window::Icon> {
     use tao::platform::windows::IconExtWindows;
     tao::window::Icon::from_resource(1, None).ok()
@@ -2390,7 +2470,7 @@ fn main() -> wry::Result<()> {
             .with_ipc_handler(move |req: Request<String>| {
                 let _ = proxy.send_event(UserEvent::Chrome(req.into_body()));
             })
-            .build_as_child(&window)?
+            .build_child(&window)?
     };
     {
         let proxy = proxy.clone();
@@ -2402,7 +2482,7 @@ fn main() -> wry::Result<()> {
     }
     hooks::apply_profile(&chrome.webview(), settings.privacy.save_passwords, &settings.appearance.site_scheme);
     // The bar is a small static page: let WebView2 keep its renderer lean.
-    let _ = chrome.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+    let _ = chrome.set_memory_usage_level(MemoryUsageLevel::Low);
 
     // The dropdown under the toolbar, created once and kept hidden.
     let first_run_extensions = extensions::load_registry(&data_dir).is_none();
@@ -2553,12 +2633,35 @@ fn chrome_h() -> f64 {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn downloads_folder() -> PathBuf {
+    glib::user_special_dir(glib::UserDirectory::Downloads)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+/// Linux: open a file or folder with its app; "/select," shows the file's folder.
+#[cfg(target_os = "linux")]
+fn explorer(args: &[&str]) {
+    for arg in args {
+        let (select, path) = match arg.strip_prefix("/select,") {
+            Some(p) => (true, p),
+            None => (false, *arg),
+        };
+        let path = PathBuf::from(path.trim_matches('"'));
+        let target = if select { path.parent().map(Path::to_path_buf).unwrap_or(path) } else { path };
+        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+    }
+}
+
+#[cfg(windows)]
 fn downloads_folder() -> PathBuf {
     install::known_folder(&windows::Win32::UI::Shell::FOLDERID_Downloads)
         .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Downloads")))
         .unwrap_or_else(std::env::temp_dir)
 }
 
+#[cfg(windows)]
 fn explorer(args: &[&str]) {
     let mut cmd = std::process::Command::new("explorer");
     // explorer wants `/select,"path"` as one raw argument.
@@ -2580,8 +2683,8 @@ impl App {
             .with_ipc_handler(move |req: Request<String>| {
                 let _ = proxy.send_event(UserEvent::Page(id, req.into_body()));
             })
-            .build_as_child(&self.window)?;
-        let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+            .build_child(&self.window)?;
+        let _ = view.set_memory_usage_level(MemoryUsageLevel::Low);
         self.hook_view(&view, id);
         Ok(view)
     }

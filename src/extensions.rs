@@ -4,19 +4,24 @@
 //! but has no store and no toolbar. So we download the store's CRX file,
 //! unpack it to `extensions/<store id>/`, add it to the profile, and show
 //! its popup page ourselves.
+#![cfg_attr(not(windows), allow(dead_code))] // Linux runs no Chrome extensions
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use webview2_com::{
     BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
     ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
     take_pwstr,
 };
+#[cfg(windows)]
 use windows::core::{BOOL, HSTRING, Interface, PWSTR};
 
 /// Installed on first start: (store id, name).
+#[cfg(windows)]
 pub const DEFAULTS: &[(&str, &str)] = &[
     ("mnjggcdmjocbbbhaepdhchncahnbgone", "SponsorBlock"),
     ("nngceckbapebfimnlniiiahkandclblb", "Bitwarden"),
@@ -228,10 +233,12 @@ pub fn download(data_dir: &Path, store_id: &str) -> Result<Record, String> {
 
 // ----- WebView2 profile calls (UI thread) -----------------------------------
 
+#[cfg(windows)]
 fn profile(webview: &ICoreWebView2) -> windows::core::Result<ICoreWebView2Profile7> {
     unsafe { webview.cast::<ICoreWebView2_13>()?.Profile()?.cast::<ICoreWebView2Profile7>() }
 }
 
+#[cfg(windows)]
 /// Add an unpacked extension; `done` gets its WebView2 id or an error.
 pub fn add(webview: &ICoreWebView2, dir: &Path, done: impl FnOnce(Result<String, String>) + 'static) {
     let mut done = Some(done);
@@ -260,6 +267,7 @@ pub fn add(webview: &ICoreWebView2, dir: &Path, done: impl FnOnce(Result<String,
     }
 }
 
+#[cfg(windows)]
 /// (id, name, enabled) of every extension in the profile.
 pub fn list(webview: &ICoreWebView2, done: impl FnOnce(Vec<(String, String, bool)>) + 'static) {
     let mut done = Some(done);
@@ -293,6 +301,7 @@ pub fn list(webview: &ICoreWebView2, done: impl FnOnce(Vec<(String, String, bool
     }
 }
 
+#[cfg(windows)]
 /// Turn an extension off and on, so its service worker is loaded again from disk.
 /// Its stored data (accounts, settings) stays.
 pub fn reload(webview: &ICoreWebView2, wv_id: &str) {
@@ -301,6 +310,7 @@ pub fn reload(webview: &ICoreWebView2, wv_id: &str) {
     change(webview, wv_id, Some(false), move || change(&again, &id, Some(true), || {}));
 }
 
+#[cfg(windows)]
 /// Enable/disable (`Some(bool)`) or remove (`None`) an extension by WebView2 id.
 pub fn change(webview: &ICoreWebView2, wv_id: &str, enable: Option<bool>, done: impl FnOnce() + 'static) {
     let wanted = wv_id.to_string();
@@ -375,4 +385,31 @@ mod tests {
         assert_eq!(base64(b"Ma"), "TWE=");
         assert_eq!(base64(b"M"), "TQ==");
     }
+}
+
+// ---------------------------------------------------------------- Linux
+
+/// WebKitGTK runs no Chrome extensions: nothing is installed on first start.
+#[cfg(target_os = "linux")]
+pub const DEFAULTS: &[(&str, &str)] = &[];
+
+#[cfg(target_os = "linux")]
+const NO_EXTENSIONS: &str = "Οι επεκτάσεις Chrome δεν υποστηρίζονται στο Linux (μηχανή WebKitGTK)";
+
+#[cfg(target_os = "linux")]
+pub fn add(_view: &webkit2gtk::WebView, _dir: &Path, done: impl FnOnce(Result<String, String>) + 'static) {
+    done(Err(NO_EXTENSIONS.into()));
+}
+
+#[cfg(target_os = "linux")]
+pub fn list(_view: &webkit2gtk::WebView, done: impl FnOnce(Vec<(String, String, bool)>) + 'static) {
+    done(Vec::new());
+}
+
+#[cfg(target_os = "linux")]
+pub fn reload(_view: &webkit2gtk::WebView, _wv_id: &str) {}
+
+#[cfg(target_os = "linux")]
+pub fn change(_view: &webkit2gtk::WebView, _wv_id: &str, _enable: Option<bool>, done: impl FnOnce() + 'static) {
+    done();
 }

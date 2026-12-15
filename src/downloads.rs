@@ -3,13 +3,27 @@
 //! times a second. The list (last 200) is kept in `downloads.json`.
 
 use serde::{Deserialize, Serialize};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
+#[cfg(windows)]
+use std::cell::RefCell;
+#[cfg(windows)]
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+#[cfg(windows)]
+use std::time::Instant;
+use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use webview2_com::{BytesReceivedChangedEventHandler, DownloadStartingEventHandler, StateChangedEventHandler, take_pwstr};
+#[cfg(windows)]
 use windows::core::{Interface, PWSTR};
+
+#[cfg(target_os = "linux")]
+#[path = "linux/downloads.rs"]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{attach, control};
 
 const KEEP: usize = 200;
 
@@ -33,16 +47,28 @@ pub enum Event {
     State(u64, String),
 }
 
+#[cfg(windows)]
 thread_local! {
     /// Running downloads by id, for cancel / pause / resume (UI thread only).
     static OPS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::default();
+}
+thread_local! {
     static NEXT_ID: Cell<u64> = const { Cell::new(0) };
+}
+
+/// A new download id (UI thread).
+fn next_id() -> u64 {
+    NEXT_ID.with(|n| {
+        n.set(n.get() + 1);
+        n.get()
+    })
 }
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+#[cfg(windows)]
 fn state_of(op: &ICoreWebView2DownloadOperation) -> String {
     let mut state = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
     unsafe {
@@ -75,6 +101,7 @@ fn state_of(op: &ICoreWebView2DownloadOperation) -> String {
 }
 
 /// Hook a tab's downloads. `send` gets every change.
+#[cfg(windows)]
 pub fn attach(webview: &ICoreWebView2, send: impl Fn(Event) + Clone + 'static) {
     let Ok(wv4) = webview.cast::<ICoreWebView2_4>() else { return };
     let handler = DownloadStartingEventHandler::create(Box::new(move |_sender, args| {
@@ -82,10 +109,7 @@ pub fn attach(webview: &ICoreWebView2, send: impl Fn(Event) + Clone + 'static) {
         // Our panel replaces the built-in flyout.
         unsafe { args.SetHandled(true)? };
         let op = unsafe { args.DownloadOperation()? };
-        let id = NEXT_ID.with(|n| {
-            n.set(n.get() + 1);
-            n.get()
-        });
+        let id = next_id();
         let (mut uri, mut path) = (PWSTR::null(), PWSTR::null());
         let (mut total, mut received) = (0i64, 0i64);
         unsafe {
@@ -154,6 +178,7 @@ pub fn attach(webview: &ICoreWebView2, send: impl Fn(Event) + Clone + 'static) {
 }
 
 /// "cancel", "pause" or "resume" a running download. Returns the new state.
+#[cfg(windows)]
 pub fn control(id: u64, action: &str) -> Option<String> {
     OPS.with(|o| {
         let ops = o.borrow();

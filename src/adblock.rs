@@ -13,13 +13,27 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
+#[cfg(windows)]
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, DOMContentLoadedEventHandler, NavigationStartingEventHandler,
     WebMessageReceivedEventHandler, WebResourceRequestedEventHandler, take_pwstr,
 };
+#[cfg(windows)]
 use windows::Win32::System::Com::IStream;
+#[cfg(windows)]
 use windows::core::{HSTRING, Interface, PWSTR, w};
+
+#[cfg(target_os = "linux")]
+#[path = "linux/adblock.rs"]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{attach, rules_changed};
+
+/// The lists as WebKit content blocker rules (Linux), next to engine.dat.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const WEBKIT_RULES: &str = "webkit.json";
 
 const LISTS: &[(&str, &str)] = &[
     ("easylist", "https://easylist.to/easylist/easylist.txt"),
@@ -97,12 +111,15 @@ pub fn build_in_background(
     };
     let lists = enabled_lists(cfg);
     let any_stale = lists.iter().any(|(name, _)| is_stale(&dir.join(format!("{name}.txt"))))
-        || (cfg.ublock && is_stale(&dir.join("resources.json")));
+        || (cfg.ublock && is_stale(&dir.join("resources.json")))
+        // Linux blocks through WebKit content filters, built from the same lists.
+        || (cfg!(target_os = "linux") && !dir.join(WEBKIT_RULES).exists());
     if !any_stale && load_cached(data_dir, cfg).is_some() {
         return Ok(None);
     }
 
-    let mut set = FilterSet::new(false);
+    // Linux needs the raw rules again for the WebKit conversion (debug mode keeps them).
+    let mut set = FilterSet::new(cfg!(target_os = "linux"));
     let mut rules = 0;
     let mut notes = Vec::new();
     for (name, url) in lists {
@@ -131,6 +148,8 @@ pub fn build_in_background(
         }
     }
     let resources = if cfg.ublock { scriptlet_resources(&dir, &is_stale, &mut notes) } else { None };
+    #[cfg(target_os = "linux")]
+    linux::write_webkit_rules(&dir, set.clone(), &mut notes);
     let engine = Engine::new_with_filter_set(set);
     let bytes = engine.serialize();
     let _ = std::fs::write(dir.join("engine.dat"), &bytes);
@@ -225,6 +244,7 @@ impl Blocker {
         self.engine.is_some()
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn should_block(&self, url: &str, source: &str, kind: &str) -> bool {
         let Some(engine) = &self.engine else { return false };
         let Ok(request) = Request::new(url, source, kind, "GET") else { return false };
@@ -240,6 +260,7 @@ impl Blocker {
 
     /// Generic element hiding (`##.ad-box` style rules) for the classes and ids the
     /// page reported; only the matching rules, as uBlock does.
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn generic_css(&self, url: &str, classes: &[String], ids: &[String]) -> Option<String> {
         let engine = self.engine.as_ref()?;
         let resources = engine.url_cosmetic_resources(url);
@@ -296,6 +317,7 @@ fn is_exception(url: &str, exceptions: &[String]) -> bool {
     exceptions.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
 }
 
+#[cfg(windows)]
 fn request_type(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
     match context {
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => "sub_frame",
@@ -315,6 +337,7 @@ fn request_type(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
 }
 
 /// Hook a tab's WebView: network blocking and element hiding.
+#[cfg(windows)]
 pub fn attach(
     webview: &ICoreWebView2,
     environment: &ICoreWebView2Environment,
@@ -519,6 +542,7 @@ pub fn attach(
 /// Runs in every frame: collects the class names and ids in use and sends the
 /// new ones to the browser, which answers with the generic hiding rules that
 /// match. Batched, and stops after a few thousand names.
+#[cfg(windows)]
 const COLLECT_CLASSES_JS: &str = r#"(()=>{
 if(window.top!==window||!window.chrome||!chrome.webview)return;
 const seenC=new Set(),seenI=new Set();let c=[],i=[],timer=0,total=0;

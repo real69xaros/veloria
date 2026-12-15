@@ -19,6 +19,43 @@ cargo test                                              # unit tests
 
 Αν πέσει η μηχανή WebView2, ο browser ξανανοίγει μόνος του με τα ίδια tabs. Αν κρασάρει ένα tab, ξαναφορτώνει.
 
+## Linux
+
+Σε Linux το Veloria τρέχει πάνω στο **WebKitGTK** (η μηχανή του GNOME Web / Safari), γιατί το WebView2 υπάρχει μόνο στα Windows. Δουλεύει σε X11 και Wayland.
+
+```bash
+# Arch / CachyOS / Manjaro
+sudo pacman -S --needed rust base-devel webkit2gtk-4.1 gtk3 libsoup3
+# Debian / Ubuntu
+sudo apt install cargo build-essential libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev
+# Fedora
+sudo dnf install cargo gcc webkit2gtk4.1-devel gtk3-devel libsoup3-devel
+
+cargo build --release
+./target/release/veloria --install   # ~/.local/lib/veloria, ~/.local/bin/veloria, μενού εφαρμογών
+veloria --uninstall                  # τα δεδομένα μένουν στο ~/.local/share/veloria
+```
+
+Το `rust-toolchain.toml` ζητάει MSVC: σε Linux χρησιμοποίησε το Rust της διανομής ή `cargo +stable build`.
+
+Τι αλλάζει σε σχέση με τα Windows:
+
+| | Windows (WebView2) | Linux (WebKitGTK) |
+|---|---|---|
+| Adblock στο δίκτυο | `WebResourceRequested` + adblock-rust | Οι ίδιες λίστες γίνονται content filters του WebKit (κανόνες Safari, ~150k) |
+| Scriptlets / YouTube ads | Ναι | Ναι (user script ανά site) |
+| Απόκρυψη στοιχείων | Ανά site + γενικοί κανόνες ανά κλάση | Ανά site + γενικοί κανόνες μέσα στο content filter |
+| Επεκτάσεις Chrome (Bitwarden, SponsorBlock) | Ναι | **Όχι**: το WebKitGTK δεν τρέχει επεκτάσεις Chrome |
+| Password manager | Του WebView2 | **Όχι** |
+| Αναστολή tabs / EcoQoS / pagefile | Ναι | Όχι: μόνο ξεφόρτωμα tabs (`max_alive`, χαμηλή RAM) |
+| RAM ανά tab στο task manager | Ναι | Μόνο το σύνολο του browser |
+| Tracking prevention | Edge (basic / balanced / strict) | Intelligent Tracking Prevention του WebKit (on / off) |
+| Global Privacy Control | Header `Sec-GPC` + JS | Μόνο `navigator.globalPrivacyControl` |
+| Λήψεις | Παύση / συνέχεια / ακύρωση | Μόνο ακύρωση |
+| Zoom με Ctrl+ροδέλα | Ναι | Μόνο Ctrl +/−/0 |
+| Προεπιλεγμένος browser | Ρυθμίσεις Windows | `xdg-settings` (κουμπί στις ρυθμίσεις) |
+| Ενημερώσεις | `VeloriaSetup.exe` | `veloria-linux-x86_64` (+ `.sha256`) στο release |
+
 ## Τι κάνει
 
 **Tabs**

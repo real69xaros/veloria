@@ -12,7 +12,11 @@ use std::path::Path;
 use std::time::Duration;
 
 pub const REPO: &str = "real69xaros/veloria";
+#[cfg(windows)]
 const ASSET: &str = "VeloriaSetup.exe";
+/// Linux releases carry the program itself (and its .sha256).
+#[cfg(target_os = "linux")]
+const ASSET: &str = "veloria-linux-x86_64";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
@@ -140,6 +144,23 @@ fn check_and_stage_into(current: &str, dir: &Path) -> Result<Outcome, String> {
 }
 
 /// Put `bytes` in place of `dir\veloria.exe`, keeping the running file as an `old` copy.
+/// Linux: write the new program next to the running one and rename it over it
+/// (the running program keeps its old file until it exits).
+#[cfg(target_os = "linux")]
+pub fn stage(dir: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let target = dir.join(install::EXE_NAME);
+    let new = dir.join(format!("{}.new", install::EXE_NAME));
+    std::fs::write(&new, bytes).map_err(|e| e.to_string())?;
+    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    std::fs::rename(&new, &target).map_err(|e| e.to_string())
+}
+
+/// Nothing is left behind on Linux (see `stage`).
+#[cfg(target_os = "linux")]
+pub fn cleanup(_dir: &Path) {}
+
+#[cfg(windows)]
 pub fn stage(dir: &Path, bytes: &[u8]) -> Result<(), String> {
     let target = dir.join("veloria.exe");
     let new = dir.join("veloria.new.exe");
@@ -158,6 +179,7 @@ pub fn stage(dir: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Delete old copies left by earlier updates (the ones no longer running).
+#[cfg(windows)]
 pub fn cleanup(dir: &Path) {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for e in entries.flatten() {
@@ -200,6 +222,7 @@ mod tests {
         assert!(parse_version(&tag).is_some());
     }
 
+    #[cfg(windows)]
     #[test]
     fn stage_swaps_and_keeps_old() {
         let dir = std::env::temp_dir().join(format!("veloria-stage-test-{}", std::process::id()));
